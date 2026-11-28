@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Velirra POS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP NAV -->
+  <nav class="top-nav">
+    <div class="nav-brand">
+      <div class="logo-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z" fill="#fff" opacity=".95"/>
+          <circle cx="12" cy="9" r="2.5" fill="#00A86B"/>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>Velirra POS</h1>
+        <span>Perfume Point of Sale</span>
+      </div>
+    </div>
+
+    <div class="nav-center">
+      <div class="search-box">
+        <i class="fas fa-search"></i>
+        <input type="text" id="globalSearch" placeholder="Search perfumes..." />
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <div class="tab-switcher">
+        <button class="tab-switch-btn active" id="tabBtnPos" onclick="switchMainTab('pos')">
+          <i class="fas fa-cash-register"></i> POS
+        </button>
+        <button class="tab-switch-btn" id="tabBtnInv" onclick="switchMainTab('inventory')">
+          <i class="fas fa-boxes"></i> Inventory
+        </button>
+        <button class="tab-switch-btn" id="tabBtnOrders" onclick="switchMainTab('orders')">
+          <i class="fas fa-truck"></i> Orders
+        </button>
+        <button class="tab-switch-btn" id="tabBtnAnalytics" onclick="switchMainTab('analytics')">
+          <i class="fas fa-chart-line"></i> Analytics
+        </button>
+      </div>
+      <button class="nav-btn" onclick="openSettings()">
+        <i class="fas fa-cog"></i><span>Settings</span>
+      </button>
+      <button class="nav-btn" id="btnBuildMenu" onclick="openMenuBuilder()">
+        <i class="fas fa-plus-circle"></i><span>Add Product</span>
+      </button>
+      <button class="nav-btn accent" id="btnCart" onclick="toggleCart()">
+        <i class="fas fa-shopping-bag"></i>
+        <span class="cart-badge" id="cartBadge">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ══════════════════════════════════════════
+       POS TAB
+  ══════════════════════════════════════════ -->
+  <div id="mainTab-pos" class="main-tab">
+    <div class="main-container">
+
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h3>Categories</h3>
+          <button class="btn-icon" onclick="openCategoryManager()" title="Manage">
+            <i class="fas fa-cog"></i>
+          </button>
+        </div>
+        <div class="category-list" id="categoryList"></div>
+        <div class="sidebar-footer">
+          <div class="status-card">
+            <div class="status-dot"></div>
+            <span id="statusText">Ready</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Product Grid -->
+      <main class="content-area">
+        <div class="empty-state" id="emptyState" style="display:none;">
+          <div class="empty-illustration">
+            <div class="illustration-circle c1"></div>
+            <div class="illustration-circle c2"></div>
+            <div class="illustration-circle c3"></div>
+            <i class="fas fa-spray-can main-icon"></i>
+          </div>
+          <h2>Welcome to Velirra POS!</h2>
+          <p>Your categories are ready — add your first product to get started.</p>
+          <div class="empty-actions">
+            <button class="btn-primary gradient-jade" onclick="openItemAdder()">
+              <i class="fas fa-plus"></i> Add First Product
+            </button>
+          </div>
+        </div>
+
+        <div class="menu-section" id="menuSection">
+          <div class="section-header">
+            <h2 id="currentCategoryTitle">All Products</h2>
+            <button class="btn-outline" onclick="openItemAdder()">
+              <i class="fas fa-plus"></i> Add Product
+            </button>
+          </div>
+          <div class="menu-grid" id="menuGrid"></div>
+        </div>
+      </main>
+
+      <!-- Cart Sidebar -->
+      <aside class="cart-sidebar" id="cartSidebar">
+        <div class="cart-header">
+          <h3><i class="fas fa-receipt"></i> Current Order</h3>
+          <div class="header-table-selector">
+            <label>Customer</label>
+            <input type="text" id="customerName" placeholder="Name (optional)" />
+          </div>
+        </div>
+
+        <div class="cart-items" id="cartItems">
+          <div class="cart-empty">
+            <i class="fas fa-shopping-bag"></i>
+            <p>Cart is empty</p>
+          </div>
+        </div>
+
+        <div class="cart-summary">
+          <div class="summary-row">
+            <span>Subtotal</span>
+            <strong id="subtotal">$0.00</strong>
+          </div>
+          <div class="summary-row discount">
+            <div class="discount-field">
+              <span>Discount</span>
+              <div class="discount-inputs">
+                <input type="number" id="discountValue" placeholder="0" min="0" step="0.01" />
+                <select id="discountType">
+                  <option value="fixed">$</option>
+                  <option value="percent">%</option>
+                </select>
+              </div>
+            </div>
+            <strong id="discountAmount">-$0.00</strong>
+          </div>
+        </div>
+
+        <div class="manual-charge">
+          <div class="charge-options">
+            <div class="charge-option">
+              <label><input type="checkbox" id="applyTax" /><span>Tax</span></label>
+              <div class="input-prefix">
+                <span>%</span>
+                <input type="number" id="manualTaxAmount" placeholder="0.00" step="0.01" />
+              </div>
+            </div>
+            <div class="charge-option">
+              <label><input type="checkbox" id="applyService" /><span>Service</span></label>
+              <div class="input-prefix">
+                <span>%</span>
+                <input type="number" id="manualServiceAmount" placeholder="0.00" step="0.01" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="payment-section">
+          <label>Payment Method</label>
+          <div class="payment-options">
+            <button class="payment-btn active" data-method="cash" id="payCash">
+              <i class="fas fa-money-bill-wave"></i><span>Cash</span>
+            </button>
+            <button class="payment-btn" data-method="card" id="payCard">
+              <i class="fas fa-credit-card"></i><span>Card</span>
+            </button>
+            <button class="payment-btn" data-method="transfer" id="payTransfer">
+              <i class="fas fa-mobile-alt"></i><span>Transfer</span>
+            </button>
+          </div>
+
+          <div class="cash-details" id="cashDetails">
+            <div class="input-group">
+              <label>Cash Received</label>
+              <div class="input-prefix">
+                <span>$</span>
+                <input type="number" id="cashReceived" step="0.01" placeholder="0.00" />
+              </div>
+            </div>
+            <div class="change-display">
+              <span>Change</span>
+              <strong id="changeAmount">$0.00</strong>
+            </div>
+          </div>
+
+          <button class="btn-pay gradient-jade" id="payBtn" disabled>
+            <span>Charge</span>
+            <strong id="chargeAmount">$0.00</strong>
+          </button>
+        </div>
+      </aside>
+
+    </div>
+  </div><!-- /mainTab-pos -->
+
+  <!-- ══════════════════════════════════════════
+       INVENTORY & EXPENSES TAB
+  ══════════════════════════════════════════ -->
+  <div id="mainTab-inventory" class="main-tab" style="display:none;">
+    <div class="inv-page">
+
+      <!-- LEFT: tables -->
+      <div class="inv-main">
+
+        <!-- Stat cards -->
+        <div class="inv-stat-row">
+          <div class="inv-stat-card jade">
+            <i class="fas fa-boxes"></i>
+            <div><strong id="statTotalProducts">0</strong><span>Total Products</span></div>
+          </div>
+          <div class="inv-stat-card green">
+            <i class="fas fa-check-circle"></i>
+            <div><strong id="statInStock">0</strong><span>In Stock</span></div>
+          </div>
+          <div class="inv-stat-card yellow">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div><strong id="statLowStock">0</strong><span>Low Stock ≤5</span></div>
+          </div>
+          <div class="inv-stat-card red">
+            <i class="fas fa-times-circle"></i>
+            <div><strong id="statOutStock">0</strong><span>Out of Stock</span></div>
+          </div>
+          <div class="inv-stat-card purple">
+            <i class="fas fa-dollar-sign"></i>
+            <div><strong id="statInventoryValue">$0</strong><span>Inventory Value</span></div>
+          </div>
+        </div>
+
+        <!-- Product table -->
+        <div class="inv-section-card">
+          <div class="inv-section-header">
+            <h3><i class="fas fa-box-open"></i> Product Inventory</h3>
+            <div class="inv-header-actions">
+              <input type="text" id="invSearch" placeholder="Search…" oninput="filterInventoryTable()" />
+              <button class="btn-primary gradient-jade" onclick="openMenuBuilder()">
+                <i class="fas fa-plus"></i> Add Product
+              </button>
+              <button class="btn-outline" onclick="syncProductsFromSheets()">
+                <i class="fas fa-sync"></i> Sync Sheet
+              </button>
+            </div>
+          </div>
+          <div class="inv-table-wrap">
+            <table class="inv-table">
+              <thead>
+                <tr>
+                  <th>Product</th><th>Category</th><th>Price</th>
+                  <th>Cost</th><th>Margin</th><th>Stock</th>
+                  <th>Status</th><th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Expense table -->
+        <div class="inv-section-card" style="margin-top:16px;">
+          <div class="inv-section-header">
+            <h3><i class="fas fa-receipt"></i> Expenses</h3>
+            <button class="btn-primary gradient-jade" onclick="openAddExpense()">
+              <i class="fas fa-plus"></i> Add Expense
+            </button>
+          </div>
+          <div class="inv-table-wrap">
+            <table class="inv-table">
+              <thead>
+                <tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="expenseTableBody"></tbody>
+            </table>
+          </div>
+          <div class="exp-total-row">
+            <span>Total Expenses This Month:</span>
+            <strong id="expTotalMonth">$0.00</strong>
+          </div>
+        </div>
+
+      </div><!-- /inv-main -->
+
+      <!-- RIGHT: sidebar -->
+      <div class="inv-side">
+
+        <div class="inv-side-card">
+          <h4><i class="fas fa-chart-pie"></i> Stock by Category</h4>
+          <div id="stockByCat" class="stock-cat-list"></div>
+        </div>
+
+        <div class="inv-side-card" style="margin-top:14px;">
+          <h4><i class="fas fa-tags"></i> Expense Breakdown</h4>
+          <div id="expBreakdown" class="exp-breakdown-list"></div>
+        </div>
+
+        <div class="inv-side-card" style="margin-top:14px;">
+          <h4><i class="fas fa-sliders-h"></i> Adjust Stock</h4>
+          <div class="stock-adj-form">
+            <select id="adjProduct"><option value="">Select product…</option></select>
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <input type="number" id="adjAmount" placeholder="Qty" style="flex:1;" />
+              <select id="adjMode" style="width:95px;">
+                <option value="add">+ Add</option>
+                <option value="set">= Set</option>
+                <option value="sub">− Remove</option>
+              </select>
+            </div>
+            <button class="btn-primary gradient-jade" style="width:100%;margin-top:8px;" onclick="applyStockAdjustment()">
+              Apply
+            </button>
+          </div>
+        </div>
+
+      </div><!-- /inv-side -->
+    </div>
+  </div><!-- /mainTab-inventory -->
+
+  <!-- ══════════════════════════════════════════
+       ORDER TRACKING TAB
+  ══════════════════════════════════════════ -->
+  <div id="mainTab-orders" class="main-tab" style="display:none;">
+    <div class="orders-page">
+
+      <!-- KPI strip -->
+      <div class="orders-kpi-row">
+        <div class="orders-kpi-card yellow">
+          <i class="fas fa-clock"></i>
+          <div><strong id="kpiPending">0</strong><span>Pending Orders</span></div>
+        </div>
+        <div class="orders-kpi-card orange">
+          <i class="fas fa-cog"></i>
+          <div><strong id="kpiProcessing">0</strong><span>In Processing</span></div>
+        </div>
+        <div class="orders-kpi-card blue">
+          <i class="fas fa-truck"></i>
+          <div><strong id="kpiDispatched">0</strong><span>Dispatched</span></div>
+        </div>
+        <div class="orders-kpi-card green">
+          <i class="fas fa-check-double"></i>
+          <div><strong id="kpiDelivered">0</strong><span>Delivered</span></div>
+        </div>
+        <div class="orders-kpi-card red">
+          <i class="fas fa-times"></i>
+          <div><strong id="kpiCancelled">0</strong><span>Cancelled</span></div>
+        </div>
+        <div class="orders-kpi-card purple">
+          <i class="fas fa-money-bill-wave"></i>
+          <div><strong id="kpiPendingCOD">$0.00</strong><span>Pending COD Amount</span></div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="orders-toolbar">
+        <div class="orders-filter-group">
+          <input type="text" id="orderSearch" placeholder="Search by ID, customer, phone…" oninput="filterOrders()" />
+          <select id="orderStatusFilter" onchange="filterOrders()">
+            <option value="all">All Statuses</option>
+            <option value="pending">Pending</option>
+            <option value="processing">Processing</option>
+            <option value="dispatched">Dispatched</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <select id="orderTypeFilter" onchange="filterOrders()">
+            <option value="all">All Types</option>
+            <option value="cod">COD</option>
+            <option value="prepaid">Prepaid</option>
+            <option value="walkin">Walk-in</option>
+          </select>
+          <input type="date" id="orderDateFrom" onchange="filterOrders()" placeholder="From" />
+          <input type="date" id="orderDateTo"   onchange="filterOrders()" placeholder="To"   />
+        </div>
+        <button class="btn-primary gradient-jade" onclick="openAddOrder()">
+          <i class="fas fa-plus"></i> New Order
+        </button>
+      </div>
+
+      <!-- Orders table -->
+      <div class="inv-section-card">
+        <div class="inv-table-wrap">
+          <table class="inv-table" id="ordersTable">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Date</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>City</th>
+                <th>Items</th>
+                <th>Total</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div><!-- /mainTab-orders -->
+
+  <!-- ══════════════════════════════════════════
+       ANALYTICS TAB
+  ══════════════════════════════════════════ -->
+  <div id="mainTab-analytics" class="main-tab" style="display:none;">
+    <div class="analytics-page">
+
+      <!-- Period filter -->
+      <div class="analytics-toolbar">
+        <div class="period-btns">
+          <button class="period-btn active" onclick="setAnalyticsPeriod('daily',   this)">Daily</button>
+          <button class="period-btn"        onclick="setAnalyticsPeriod('weekly',  this)">Weekly</button>
+          <button class="period-btn"        onclick="setAnalyticsPeriod('monthly', this)">Monthly</button>
+          <button class="period-btn"        onclick="setAnalyticsPeriod('yearly',  this)">Yearly</button>
+        </div>
+        <div class="analytics-date-range">
+          <label>From</label>
+          <input type="date" id="analyticsFrom" onchange="refreshAnalytics()" />
+          <label>To</label>
+          <input type="date" id="analyticsTo"   onchange="refreshAnalytics()" />
+        </div>
+        <button class="btn-outline" onclick="exportAnalyticsCSV()">
+          <i class="fas fa-download"></i> Export CSV
+        </button>
+      </div>
+
+      <!-- KPI cards row 1 -->
+      <div class="analytics-kpi-row">
+        <div class="an-kpi-card jade">
+          <div class="an-kpi-icon"><i class="fas fa-shopping-bag"></i></div>
+          <div class="an-kpi-info"><strong id="anTotalOrders">0</strong><span>Total Orders</span></div>
+        </div>
+        <div class="an-kpi-card teal">
+          <div class="an-kpi-icon"><i class="fas fa-dollar-sign"></i></div>
+          <div class="an-kpi-info"><strong id="anTotalRevenue">$0.00</strong><span>Total Revenue</span></div>
+        </div>
+        <div class="an-kpi-card green">
+          <div class="an-kpi-icon"><i class="fas fa-chart-line"></i></div>
+          <div class="an-kpi-info"><strong id="anGrossProfit">$0.00</strong><span>Gross Profit</span></div>
+        </div>
+        <div class="an-kpi-card orange">
+          <div class="an-kpi-icon"><i class="fas fa-receipt"></i></div>
+          <div class="an-kpi-info"><strong id="anTotalExpenses">$0.00</strong><span>Total Expenses</span></div>
+        </div>
+        <div class="an-kpi-card purple">
+          <div class="an-kpi-icon"><i class="fas fa-coins"></i></div>
+          <div class="an-kpi-info"><strong id="anNetProfit">$0.00</strong><span>Net Profit</span></div>
+        </div>
+        <div class="an-kpi-card yellow">
+          <div class="an-kpi-icon"><i class="fas fa-spray-can"></i></div>
+          <div class="an-kpi-info"><strong id="anAvgCostPerPerfume">$0.00</strong><span>Avg Cost / Perfume</span></div>
+        </div>
+      </div>
+
+      <!-- Charts row -->
+      <div class="analytics-charts-row">
+        <div class="an-chart-card wide">
+          <div class="an-chart-header">
+            <h3>Sales Overview</h3>
+          </div>
+          <div class="an-chart-body">
+            <canvas id="chartSales"></canvas>
+          </div>
+        </div>
+        <div class="an-chart-card">
+          <div class="an-chart-header"><h3>Revenue by Category</h3></div>
+          <div class="an-chart-body">
+            <canvas id="chartCategory"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts row 2 -->
+      <div class="analytics-charts-row" style="margin-top:16px;">
+        <div class="an-chart-card">
+          <div class="an-chart-header"><h3>Payment Methods</h3></div>
+          <div class="an-chart-body" style="height:200px;">
+            <canvas id="chartPayment"></canvas>
+          </div>
+        </div>
+        <div class="an-chart-card">
+          <div class="an-chart-header"><h3>Order Status Split</h3></div>
+          <div class="an-chart-body" style="height:200px;">
+            <canvas id="chartOrderStatus"></canvas>
+          </div>
+        </div>
+        <div class="an-chart-card">
+          <div class="an-chart-header"><h3>Top Products</h3></div>
+          <div class="an-chart-body" style="height:200px;">
+            <canvas id="chartTopProducts"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transactions table -->
+      <div class="inv-section-card" style="margin-top:16px;">
+        <div class="inv-section-header">
+          <h3><i class="fas fa-list"></i> Transaction History</h3>
+          <input type="text" id="txSearch" placeholder="Search transactions…" oninput="filterTransactions()" style="width:200px;" />
+        </div>
+        <div class="inv-table-wrap">
+          <table class="inv-table">
+            <thead>
+              <tr>
+                <th>ID</th><th>Date</th><th>Customer</th><th>Items</th>
+                <th>Payment</th><th>Discount</th><th>Total</th><th>Profit</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div><!-- /mainTab-analytics -->
+
+</div><!-- /app -->
+
+<!-- ══════════════════════════════════════════
+     MODALS
+══════════════════════════════════════════ -->
+
+<!-- Category Manager -->
+<div class="modal" id="categoryModal">
+  <div class="modal-content">
+    <div class="modal-header gradient-jade">
+      <h2><i class="fas fa-folder-open"></i> Category Manager</h2>
+      <button class="btn-close" onclick="closeModal('categoryModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div class="form-card">
+        <h3>Create New Category</h3>
+        <form id="categoryForm">
+          <div class="form-group">
+            <label>Category Name</label>
+            <input type="text" id="catName" placeholder="e.g., Floral, Oud, Fresh..." required />
+          </div>
+          <div class="form-group">
+            <label>Choose Icon &amp; Color</label>
+            <div class="color-icon-grid" id="colorIconGrid">
+              <button type="button" class="color-option active" data-color="purple" data-icon="fa-spray-can"><i class="fas fa-spray-can"></i><span>Perfume</span></button>
+              <button type="button" class="color-option" data-color="teal"   data-icon="fa-wind">   <i class="fas fa-wind"></i>    <span>Mist</span></button>
+              <button type="button" class="color-option" data-color="brown"  data-icon="fa-fire">   <i class="fas fa-fire"></i>    <span>Ittar</span></button>
+              <button type="button" class="color-option" data-color="jade"   data-icon="fa-leaf">   <i class="fas fa-leaf"></i>    <span>Body Spray</span></button>
+              <button type="button" class="color-option" data-color="yellow" data-icon="fa-tint">   <i class="fas fa-tint"></i>    <span>Oils</span></button>
+              <button type="button" class="color-option" data-color="orange" data-icon="fa-flask">  <i class="fas fa-flask"></i>   <span>Chemicals</span></button>
+              <button type="button" class="color-option" data-color="pink"   data-icon="fa-spa">    <i class="fas fa-spa"></i>     <span>Floral</span></button>
+              <button type="button" class="color-option" data-color="blue"   data-icon="fa-gem">    <i class="fas fa-gem"></i>     <span>Luxury</span></button>
+            </div>
+          </div>
+          <button type="submit" class="btn-primary gradient-jade"><i class="fas fa-plus"></i> Create Category</button>
+        </form>
+      </div>
+      <div class="existing-categories">
+        <h3>Your Categories</h3>
+        <div class="category-grid" id="categoryGrid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Product -->
+<div class="modal" id="itemModal">
+  <div class="modal-content large">
+    <div class="modal-header gradient-jade">
+      <h2 id="itemModalTitle"><i class="fas fa-plus-circle"></i> Add Perfume</h2>
+      <button class="btn-close" onclick="closeModal('itemModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="itemForm">
+        <input type="hidden" id="itemEditId" />
+        <div class="form-layout">
+          <div class="form-left">
+            <div class="image-upload-card" id="uploadArea">
+              <input type="file" id="itemImage" accept="image/*" hidden />
+              <div class="upload-placeholder" id="uploadPlaceholder">
+                <i class="fas fa-cloud-upload-alt"></i>
+                <span>Upload photo</span>
+                <small>JPG, PNG up to 5MB</small>
+              </div>
+              <img id="imagePreview" style="display:none;" alt="" />
+              <button type="button" class="btn-remove-image" id="removeImage" style="display:none;">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          <div class="form-right">
+            <div class="form-group">
+              <label>Product Name *</label>
+              <input type="text" id="itemName" placeholder="e.g., Rose Elixir 50ml" required />
+            </div>
+            <div class="form-group">
+              <label>Brand</label>
+              <input type="text" id="itemBrand" placeholder="e.g., Velirra" />
+            </div>
+            <div class="form-group">
+              <label>Size Variants</label>
+              <select id="itemSizeType">
+                <option value="none">Single Price (no variants)</option>
+                <option value="ml">Bottle Sizes (30ml / 50ml / 100ml)</option>
+                <option value="custom">Custom Sizes</option>
+              </select>
+            </div>
+            <div class="form-group" id="sizePricesContainer" style="display:none;">
+              <label>Price per Size *</label>
+              <div id="sizeInputs"></div>
+            </div>
+            <div class="form-row" id="basePriceRow">
+              <div class="form-group">
+                <label>Price *</label>
+                <div class="input-prefix">
+                  <span>$</span>
+                  <input type="number" id="itemPrice" placeholder="0.00" min="0" step="0.01" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Cost Price</label>
+                <div class="input-prefix">
+                  <span>$</span>
+                  <input type="number" id="itemCost" placeholder="0.00" min="0" step="0.01" />
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Category *</label>
+              <select id="itemCategory" required>
+                <option value="">Select category...</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Stock Quantity</label>
+              <input type="number" id="itemStock" placeholder="0" min="0" />
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <textarea id="itemDescription" rows="2" placeholder="Brief scent notes..."></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn-secondary" onclick="closeModal('itemModal')">Cancel</button>
+              <button type="submit" class="btn-primary gradient-jade"><i class="fas fa-save"></i> Save Product</button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Size Selection -->
+<div class="modal" id="sizeSelectionModal">
+  <div class="modal-content small">
+    <div class="modal-header gradient-jade">
+      <h3>Select Size</h3>
+      <button class="btn-close" onclick="closeModal('sizeSelectionModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div id="sizeSelectionContent"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Receipt -->
+<div class="modal" id="receiptModal">
+  <div class="modal-content small">
+    <div class="receipt-paper" id="receiptContent"></div>
+    <div class="receipt-actions">
+      <button class="btn-outline" onclick="printReceipt()"><i class="fas fa-print"></i> Print</button>
+      <button class="btn-primary gradient-jade" onclick="closeModal('receiptModal')">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="modal" id="settingsModal">
+  <div class="modal-content large">
+    <div class="modal-header gradient-jade">
+      <h2><i class="fas fa-cog"></i> Settings</h2>
+      <button class="btn-close" onclick="closeModal('settingsModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <!-- Brand Selector -->
+      <div class="form-card" style="margin-bottom:16px;">
+        <h3><i class="fas fa-store-alt" style="color:var(--jade)"></i> Active Brand</h3>
+        <p style="font-size:12px;color:var(--gray-500);margin-bottom:12px;line-height:1.6;">
+          Select the brand you are operating right now. Each brand uses its own Google Sheet and Apps Script URL.
+          To add or edit brands, open <strong>config.js</strong> in a text editor.
+        </p>
+        <div class="form-group">
+          <label>Select Brand</label>
+          <select id="cfg-brand-select" onchange="onBrandChange()"></select>
+        </div>
+        <div id="brand-active-info" style="margin-top:8px;padding:10px 12px;background:var(--jade-soft);border-radius:var(--radius-sm);border:1px solid var(--jade);font-size:12px;color:var(--jade-dark);display:none;">
+          <i class="fas fa-check-circle"></i> <strong id="brand-active-name"></strong> is active
+          — data will sync to its Google Sheet.
+        </div>
+      </div>
+
+      <div class="form-card">
+        <h3>Store Info</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Store Name</label>
+            <input type="text" id="cfg-store-name" placeholder="Velirra Store" />
+          </div>
+          <div class="form-group">
+            <label>Currency Symbol</label>
+            <input type="text" id="cfg-currency" placeholder="$" maxlength="5" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Receipt Footer</label>
+          <input type="text" id="cfg-receipt-note" placeholder="Thank you for shopping at Velirra!" />
+        </div>
+        <button class="btn-primary gradient-jade" onclick="saveStoreSettings()">Save Store Info</button>
+      </div>
+
+      <div class="form-card" style="margin-top:16px;">
+        <h3><i class="fas fa-table" style="color:var(--jade)"></i> Google Sheets — <span id="cfg-brand-label" style="color:var(--jade);">Active Brand</span></h3>
+        <p style="font-size:12px;color:var(--gray-500);margin-bottom:14px;line-height:1.6;">
+          These values are loaded from <strong>config.js</strong>. Edit that file directly to change them permanently.
+          Changes made here are saved for this session only.
+        </p>
+        <div class="form-group">
+          <label>Sheet ID</label>
+          <input type="text" id="cfg-sheet-id" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms" />
+          <small>Found in the sheet URL after /spreadsheets/d/</small>
+        </div>
+        <div class="form-group">
+          <label>Google API Key (read)</label>
+          <input type="text" id="cfg-api-key" placeholder="AIzaSy..." />
+        </div>
+        <div class="form-group">
+          <label>Apps Script Web App URL (write)</label>
+          <input type="text" id="cfg-script-url" placeholder="https://script.google.com/macros/s/.../exec" />
+          <small>Deploy code.js as a Web App to write sales back to your sheet.</small>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button class="btn-primary gradient-jade" onclick="saveAndTestSheets()">Save &amp; Test</button>
+          <span id="sheets-status" style="font-size:12px;"></span>
+        </div>
+        <div style="margin-top:12px;padding:12px;background:var(--gray-50);border-radius:8px;border:1px solid var(--gray-200);">
+          <p style="font-size:12px;color:var(--gray-600);font-weight:600;margin-bottom:6px;">Required sheet tabs:</p>
+          <p style="font-size:12px;color:var(--gray-500);line-height:1.8;">
+            <strong>Products</strong> — ID, Name, Brand, Category, Size, Price, Cost, Stock, Description<br/>
+            <strong>Sales</strong> — ID, DateTime, Customer, Items, Payment, Discount, Total, Profit<br/>
+            <strong>Expenses</strong> — ID, Date, Category, Description, Amount
+          </p>
+          <button class="btn-outline" style="margin-top:10px;font-size:12px;padding:6px 14px;" onclick="syncProductsFromSheets()">
+            <i class="fas fa-sync"></i> Sync Products from Sheet
+          </button>
+        </div>
+      </div>
+
+      <!-- Brand Overview (read-only, pulled from config.js) -->
+      <div class="form-card" style="margin-top:16px;">
+        <h3><i class="fas fa-list" style="color:var(--jade)"></i> All Brands (from config.js)</h3>
+        <p style="font-size:12px;color:var(--gray-500);margin-bottom:12px;">
+          To add, rename, or reconfigure a brand, edit <strong>config.js</strong> in a text editor and reload the app.
+        </p>
+        <div id="brands-overview"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Expense -->
+<div class="modal" id="expenseModal">
+  <div class="modal-content small">
+    <div class="modal-header gradient-jade">
+      <h2><i class="fas fa-receipt"></i> Add Expense</h2>
+      <button class="btn-close" onclick="closeModal('expenseModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="expenseForm">
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="expDate" required />
+        </div>
+        <div class="form-group">
+          <label>Category *</label>
+          <select id="expCategory" required>
+            <option value="">Select…</option>
+            <option value="Stock Purchase">Stock Purchase</option>
+            <option value="Packaging">Packaging</option>
+            <option value="Rent">Rent</option>
+            <option value="Salary">Salary</option>
+            <option value="Marketing">Marketing</option>
+            <option value="Utilities">Utilities</option>
+            <option value="Transport">Transport</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Description *</label>
+          <input type="text" id="expDesc" placeholder="e.g. Restock Rose Elixir 50ml" required />
+        </div>
+        <div class="form-group">
+          <label>Amount *</label>
+          <div class="input-prefix">
+            <span>$</span>
+            <input type="number" id="expAmount" placeholder="0.00" min="0" step="0.01" required />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" onclick="closeModal('expenseModal')">Cancel</button>
+          <button type="submit" class="btn-primary gradient-jade"><i class="fas fa-save"></i> Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Order Modal -->
+<div class="modal" id="orderModal">
+  <div class="modal-content large">
+    <div class="modal-header gradient-jade">
+      <h2 id="orderModalTitle"><i class="fas fa-plus"></i> New Order</h2>
+      <button class="btn-close" onclick="closeModal('orderModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <form id="orderForm">
+        <input type="hidden" id="orderEditId" />
+
+        <!-- Customer Info -->
+        <div class="form-card" style="margin-bottom:14px;">
+          <h3><i class="fas fa-user" style="color:var(--jade)"></i> Customer Details</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Customer Name *</label>
+              <input type="text" id="ordCustomerName" placeholder="Full name" required />
+            </div>
+            <div class="form-group">
+              <label>Phone Number *</label>
+              <input type="text" id="ordPhone" placeholder="+92 300 0000000" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>City</label>
+              <input type="text" id="ordCity" placeholder="Karachi" />
+            </div>
+            <div class="form-group">
+              <label>Address</label>
+              <input type="text" id="ordAddress" placeholder="House #, Street, Area" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Info -->
+        <div class="form-card" style="margin-bottom:14px;">
+          <h3><i class="fas fa-box" style="color:var(--jade)"></i> Order Details</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Order Date *</label>
+              <input type="date" id="ordDate" required />
+            </div>
+            <div class="form-group">
+              <label>Order Type *</label>
+              <select id="ordType" required>
+                <option value="cod">COD (Cash on Delivery)</option>
+                <option value="prepaid">Prepaid</option>
+                <option value="walkin">Walk-in</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Status *</label>
+              <select id="ordStatus" required>
+                <option value="pending">Pending</option>
+                <option value="processing">Processing</option>
+                <option value="dispatched">Dispatched</option>
+                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Courier / Tracking No.</label>
+              <input type="text" id="ordTracking" placeholder="e.g. TCS-123456" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Notes</label>
+            <textarea id="ordNotes" rows="2" placeholder="Any special instructions…"></textarea>
+          </div>
+        </div>
+
+        <!-- Items -->
+        <div class="form-card" style="margin-bottom:14px;">
+          <h3><i class="fas fa-spray-can" style="color:var(--jade)"></i> Order Items</h3>
+          <div id="orderItemsList"></div>
+          <button type="button" class="btn-outline" style="margin-top:8px;" onclick="addOrderItemRow()">
+            <i class="fas fa-plus"></i> Add Item
+          </button>
+        </div>
+
+        <!-- Totals -->
+        <div class="form-card">
+          <h3><i class="fas fa-calculator" style="color:var(--jade)"></i> Totals</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Discount (fixed)</label>
+              <div class="input-prefix"><span>$</span><input type="number" id="ordDiscount" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
+            </div>
+            <div class="form-group">
+              <label>Shipping Charge</label>
+              <div class="input-prefix"><span>$</span><input type="number" id="ordShipping" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;align-items:center;gap:16px;padding:10px 0;">
+            <span style="font-size:13px;color:var(--gray-500);">Order Total:</span>
+            <strong id="ordTotalDisplay" style="font-size:20px;color:var(--jade-dark);">$0.00</strong>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:16px;">
+          <button type="button" class="btn-secondary" onclick="closeModal('orderModal')">Cancel</button>
+          <button type="submit" class="btn-primary gradient-jade"><i class="fas fa-save"></i> Save Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- View Order Detail Modal -->
+<div class="modal" id="orderDetailModal">
+  <div class="modal-content large">
+    <div class="modal-header gradient-jade">
+      <h2><i class="fas fa-eye"></i> Order Detail</h2>
+      <button class="btn-close" onclick="closeModal('orderDetailModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body" id="orderDetailBody"></div>
+    <div class="receipt-actions">
+      <button class="btn-outline" onclick="printOrderDetail()"><i class="fas fa-print"></i> Print</button>
+      <button class="btn-primary gradient-jade" onclick="closeModal('orderDetailModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+<script src="script.js"></script>
+</body>
+</html>
