@@ -14,7 +14,7 @@ var DEFAULT_CATEGORIES = [
   { id: 'ittar',       name: 'Ittar',        icon: 'fa-fire',      color: 'brown'  },
   { id: 'body-sprays', name: 'Body Sprays',  icon: 'fa-leaf',      color: 'jade'   },
   { id: 'oils',        name: 'Oils',         icon: 'fa-tint',      color: 'yellow' },
-  { id: 'chemicals',   name: 'Chemicals',    icon: 'fa-flask',     color: 'orange' }
+  { id: 'chemicals',   name: 'Chemicals',    icon: 'fa-flask',     color: 'blue'   }
 ];
 
 var SIZE_PRESETS = {

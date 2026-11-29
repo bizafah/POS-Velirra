@@ -135,7 +135,7 @@
         <div class="cart-summary">
           <div class="summary-row">
             <span>Subtotal</span>
-            <strong id="subtotal">$0.00</strong>
+            <strong id="subtotal">Rs. 0.00</strong>
           </div>
           <div class="summary-row discount">
             <div class="discount-field">
@@ -143,12 +143,12 @@
               <div class="discount-inputs">
                 <input type="number" id="discountValue" placeholder="0" min="0" step="0.01" />
                 <select id="discountType">
-                  <option value="fixed">$</option>
+                  <option value="fixed">Rs.</option>
                   <option value="percent">%</option>
                 </select>
               </div>
             </div>
-            <strong id="discountAmount">-$0.00</strong>
+            <strong id="discountAmount">-Rs. 0.00</strong>
           </div>
         </div>
 
@@ -189,19 +189,19 @@
             <div class="input-group">
               <label>Cash Received</label>
               <div class="input-prefix">
-                <span>$</span>
+                <span>Rs.</span>
                 <input type="number" id="cashReceived" step="0.01" placeholder="0.00" />
               </div>
             </div>
             <div class="change-display">
               <span>Change</span>
-              <strong id="changeAmount">$0.00</strong>
+              <strong id="changeAmount">Rs. 0.00</strong>
             </div>
           </div>
 
           <button class="btn-pay gradient-jade" id="payBtn" disabled>
             <span>Charge</span>
-            <strong id="chargeAmount">$0.00</strong>
+            <strong id="chargeAmount">Rs. 0.00</strong>
           </button>
         </div>
       </aside>
@@ -237,8 +237,8 @@
             <div><strong id="statOutStock">0</strong><span>Out of Stock</span></div>
           </div>
           <div class="inv-stat-card purple">
-            <i class="fas fa-dollar-sign"></i>
-            <div><strong id="statInventoryValue">$0</strong><span>Inventory Value</span></div>
+            <i class="fas fa-coins"></i>
+            <div><strong id="statInventoryValue">Rs. 0</strong><span>Inventory Value</span></div>
           </div>
         </div>
 
@@ -288,7 +288,7 @@
           </div>
           <div class="exp-total-row">
             <span>Total Expenses This Month:</span>
-            <strong id="expTotalMonth">$0.00</strong>
+            <strong id="expTotalMonth">Rs. 0.00</strong>
           </div>
         </div>
 
@@ -359,7 +359,7 @@
         </div>
         <div class="orders-kpi-card purple">
           <i class="fas fa-money-bill-wave"></i>
-          <div><strong id="kpiPendingCOD">$0.00</strong><span>Pending COD Amount</span></div>
+          <div><strong id="kpiPendingCOD">Rs. 0.00</strong><span>Pending COD Amount</span></div>
         </div>
       </div>
 
@@ -447,24 +447,24 @@
           <div class="an-kpi-info"><strong id="anTotalOrders">0</strong><span>Total Orders</span></div>
         </div>
         <div class="an-kpi-card teal">
-          <div class="an-kpi-icon"><i class="fas fa-dollar-sign"></i></div>
-          <div class="an-kpi-info"><strong id="anTotalRevenue">$0.00</strong><span>Total Revenue</span></div>
+          <div class="an-kpi-icon"><i class="fas fa-coins"></i></div>
+          <div class="an-kpi-info"><strong id="anTotalRevenue">Rs. 0.00</strong><span>Total Revenue</span></div>
         </div>
         <div class="an-kpi-card green">
           <div class="an-kpi-icon"><i class="fas fa-chart-line"></i></div>
-          <div class="an-kpi-info"><strong id="anGrossProfit">$0.00</strong><span>Gross Profit</span></div>
+          <div class="an-kpi-info"><strong id="anGrossProfit">Rs. 0.00</strong><span>Gross Profit</span></div>
         </div>
         <div class="an-kpi-card orange">
           <div class="an-kpi-icon"><i class="fas fa-receipt"></i></div>
-          <div class="an-kpi-info"><strong id="anTotalExpenses">$0.00</strong><span>Total Expenses</span></div>
+          <div class="an-kpi-info"><strong id="anTotalExpenses">Rs. 0.00</strong><span>Total Expenses</span></div>
         </div>
         <div class="an-kpi-card purple">
           <div class="an-kpi-icon"><i class="fas fa-coins"></i></div>
-          <div class="an-kpi-info"><strong id="anNetProfit">$0.00</strong><span>Net Profit</span></div>
+          <div class="an-kpi-info"><strong id="anNetProfit">Rs. 0.00</strong><span>Net Profit</span></div>
         </div>
         <div class="an-kpi-card yellow">
           <div class="an-kpi-icon"><i class="fas fa-spray-can"></i></div>
-          <div class="an-kpi-info"><strong id="anAvgCostPerPerfume">$0.00</strong><span>Avg Cost / Perfume</span></div>
+          <div class="an-kpi-info"><strong id="anAvgCostPerPerfume">Rs. 0.00</strong><span>Avg Cost / Perfume</span></div>
         </div>
       </div>
 
@@ -559,9 +559,9 @@
               <button type="button" class="color-option" data-color="brown"  data-icon="fa-fire">   <i class="fas fa-fire"></i>    <span>Ittar</span></button>
               <button type="button" class="color-option" data-color="jade"   data-icon="fa-leaf">   <i class="fas fa-leaf"></i>    <span>Body Spray</span></button>
               <button type="button" class="color-option" data-color="yellow" data-icon="fa-tint">   <i class="fas fa-tint"></i>    <span>Oils</span></button>
-              <button type="button" class="color-option" data-color="orange" data-icon="fa-flask">  <i class="fas fa-flask"></i>   <span>Chemicals</span></button>
+              <button type="button" class="color-option" data-color="blue"   data-icon="fa-flask">  <i class="fas fa-flask"></i>   <span>Chemicals</span></button>
               <button type="button" class="color-option" data-color="pink"   data-icon="fa-spa">    <i class="fas fa-spa"></i>     <span>Floral</span></button>
-              <button type="button" class="color-option" data-color="blue"   data-icon="fa-gem">    <i class="fas fa-gem"></i>     <span>Luxury</span></button>
+              <button type="button" class="color-option" data-color="green"  data-icon="fa-gem">    <i class="fas fa-gem"></i>     <span>Luxury</span></button>
             </div>
           </div>
           <button type="submit" class="btn-primary gradient-jade"><i class="fas fa-plus"></i> Create Category</button>
@@ -625,14 +625,14 @@
               <div class="form-group">
                 <label>Price *</label>
                 <div class="input-prefix">
-                  <span>$</span>
+                  <span>Rs.</span>
                   <input type="number" id="itemPrice" placeholder="0.00" min="0" step="0.01" />
                 </div>
               </div>
               <div class="form-group">
                 <label>Cost Price</label>
                 <div class="input-prefix">
-                  <span>$</span>
+                  <span>Rs.</span>
                   <input type="number" id="itemCost" placeholder="0.00" min="0" step="0.01" />
                 </div>
               </div>
@@ -720,7 +720,7 @@
           </div>
           <div class="form-group">
             <label>Currency Symbol</label>
-            <input type="text" id="cfg-currency" placeholder="$" maxlength="5" />
+            <input type="text" id="cfg-currency" placeholder="Rs." maxlength="5" />
           </div>
         </div>
         <div class="form-group">
@@ -813,7 +813,7 @@
         <div class="form-group">
           <label>Amount *</label>
           <div class="input-prefix">
-            <span>$</span>
+            <span>Rs.</span>
             <input type="number" id="expAmount" placeholder="0.00" min="0" step="0.01" required />
           </div>
         </div>
@@ -916,16 +916,16 @@
           <div class="form-row">
             <div class="form-group">
               <label>Discount (fixed)</label>
-              <div class="input-prefix"><span>$</span><input type="number" id="ordDiscount" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
+              <div class="input-prefix"><span>Rs.</span><input type="number" id="ordDiscount" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
             </div>
             <div class="form-group">
               <label>Shipping Charge</label>
-              <div class="input-prefix"><span>$</span><input type="number" id="ordShipping" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
+              <div class="input-prefix"><span>Rs.</span><input type="number" id="ordShipping" value="0" min="0" step="0.01" oninput="calcOrderTotal()" /></div>
             </div>
           </div>
           <div style="display:flex;justify-content:flex-end;align-items:center;gap:16px;padding:10px 0;">
             <span style="font-size:13px;color:var(--gray-500);">Order Total:</span>
-            <strong id="ordTotalDisplay" style="font-size:20px;color:var(--jade-dark);">$0.00</strong>
+            <strong id="ordTotalDisplay" style="font-size:20px;color:var(--jade-dark);">Rs. 0.00</strong>
           </div>
         </div>
 

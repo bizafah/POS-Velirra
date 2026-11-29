@@ -47,17 +47,18 @@
 .gradient-brown  { background: linear-gradient(135deg,var(--brown-light),var(--brown-dark)); }
 .gradient-blue   { background: linear-gradient(135deg,var(--jade),var(--jade-dark)); }
 
-/* Category color helpers used by scripts */
-.cat-jade   { background: linear-gradient(135deg,var(--jade),var(--jade-dark)); color:white; }
-.cat-green  { background: linear-gradient(135deg,var(--green),var(--green-dark)); color:white; }
-.cat-purple { background: linear-gradient(135deg,var(--purple),var(--purple-dark)); color:white; }
-.cat-orange { background: linear-gradient(135deg,var(--orange),var(--orange-dark)); color:white; }
-.cat-red    { background: linear-gradient(135deg,var(--red),var(--red-dark)); color:white; }
-.cat-teal   { background: linear-gradient(135deg,var(--teal),var(--teal-dark)); color:white; }
-.cat-yellow { background: linear-gradient(135deg,var(--yellow),var(--yellow-dark)); color:white; }
-.cat-brown  { background: linear-gradient(135deg,var(--brown-light),var(--brown-dark)); color:white; }
-.cat-pink   { background: linear-gradient(135deg,var(--pink),var(--pink-dark)); color:white; }
-.cat-blue   { background: linear-gradient(135deg,var(--jade),var(--jade-dark)); color:white; }
+/* Category color helpers - semi-transparent backgrounds with matching borders and distinct colors (no orange, no repeats, not solid) */
+.cat-jade   { background: rgba(0, 168, 107, 0.15) !important; color: #008755 !important; border: 1.5px solid rgba(0, 168, 107, 0.45) !important; }
+.cat-green  { background: rgba(16, 185, 129, 0.15) !important; color: #059669 !important; border: 1.5px solid rgba(16, 185, 129, 0.45) !important; }
+.cat-purple { background: rgba(139, 92, 246, 0.15) !important; color: #7c3aed !important; border: 1.5px solid rgba(139, 92, 246, 0.45) !important; }
+.cat-orange { background: rgba(14, 165, 233, 0.15) !important; color: #0284c7 !important; border: 1.5px solid rgba(14, 165, 233, 0.45) !important; } /* Replaced orange with sky blue */
+.cat-red    { background: rgba(239, 68, 68, 0.15) !important; color: #dc2626 !important; border: 1.5px solid rgba(239, 68, 68, 0.45) !important; }
+.cat-teal   { background: rgba(20, 184, 166, 0.15) !important; color: #0f766e !important; border: 1.5px solid rgba(20, 184, 166, 0.45) !important; }
+.cat-yellow { background: rgba(245, 158, 11, 0.15) !important; color: #b45309 !important; border: 1.5px solid rgba(245, 158, 11, 0.45) !important; }
+.cat-brown  { background: rgba(146, 64, 14, 0.15) !important; color: #78350f !important; border: 1.5px solid rgba(146, 64, 14, 0.45) !important; }
+.cat-pink   { background: rgba(236, 72, 153, 0.15) !important; color: #db2777 !important; border: 1.5px solid rgba(236, 72, 153, 0.45) !important; }
+.cat-blue   { background: rgba(59, 130, 246, 0.15) !important; color: #2563eb !important; border: 1.5px solid rgba(59, 130, 246, 0.45) !important; }
+.cat-indigo { background: rgba(99, 102, 241, 0.15) !important; color: #4f46e5 !important; border: 1.5px solid rgba(99, 102, 241, 0.45) !important; }
 
 /* ── Reset ── */
 *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
@@ -172,21 +173,31 @@ input,select,textarea,button { font-family:inherit; }
 .category-item,
 .cat-item {
   display:flex; align-items:center; gap:10px;
-  padding:9px 10px; border-radius:var(--radius);
-  cursor:pointer; transition:var(--transition); margin-bottom:3px;
+  padding:10px 12px; border-radius:var(--radius);
+  cursor:pointer; transition:var(--transition); margin-bottom:6px;
   font-size:13px; user-select:none; color:var(--gray-700);
-  font-weight:500;
+  font-weight:600;
+  background: rgba(243, 244, 246, 0.6);
+  border: 1.5px solid transparent;
 }
-.category-item:hover, .cat-item:hover { background:var(--gray-100); }
+.category-item:hover, .cat-item:hover {
+  transform: translateX(3px);
+  filter: brightness(0.97);
+}
 .category-item.active, .cat-item.active {
-  background:var(--jade); color:white !important;
-  box-shadow:0 2px 8px var(--jade-glow);
+  background: var(--jade) !important; color: white !important;
+  box-shadow: 0 4px 12px var(--jade-glow);
+  border-color: var(--jade-dark) !important;
 }
 .category-item i, .cat-item i {
-  width:28px; height:28px; border-radius:var(--radius-sm);
+  width:30px; height:30px; border-radius:var(--radius-sm);
   display:grid; place-items:center; font-size:13px; flex-shrink:0;
+  background: rgba(255, 255, 255, 0.6);
 }
-.category-item.active i, .cat-item.active i { color:white; }
+.category-item.active i, .cat-item.active i {
+  color: var(--jade-dark) !important;
+  background: white !important;
+}
 /* Category icon wrapper (old API) */
 .category-icon {
   width:30px; height:30px; border-radius:var(--radius-sm);
