@@ -25,6 +25,8 @@ var SIZE_PRESETS = {
 
 var CAT_COLORS   = ['#00A86B','#14b8a6','#92400e','#f59e0b','#f97316','#8b5cf6','#ec4899','#3b82f6'];
 var CHART_PALETTE = ['#00A86B','#14b8a6','#8b5cf6','#f59e0b','#f97316','#ef4444','#ec4899','#3b82f6'];
+var IMGBB_API_KEY = 'c64bdf9b051e440356c814b990048bd6';
+var pendingImageFile = null;
 
 // ─────────────────────────────────────────────
 // 2. HELPERS
@@ -751,6 +753,7 @@ function openItemAdder(itemData) {
   var imgPrev = el('imagePreview');
   var imgPlaceholder = el('uploadPlaceholder');
   var removeBtn = el('removeImage');
+  pendingImageFile = null;
   if (isEdit && itemData.image) {
     imgPrev.src = itemData.image;
     imgPrev.style.display = 'block';
@@ -783,6 +786,7 @@ function openItemAdder(itemData) {
 function previewImage(e) {
   var file = e.target.files[0];
   if (!file) return;
+  pendingImageFile = file;
   var reader = new FileReader();
   reader.onload = function (ev) {
     var img = el('imagePreview');
@@ -795,11 +799,30 @@ function previewImage(e) {
 }
 
 function removeImage() {
+  pendingImageFile = null;
   el('imagePreview').src = '';
   el('imagePreview').style.display = 'none';
   el('uploadPlaceholder').style.display = 'flex';
   el('removeImage').style.display = 'none';
   el('itemImage').value = '';
+}
+
+function uploadToImgBB(file) {
+  var formData = new FormData();
+  formData.append('image', file);
+  return fetch('https://api.imgbb.com/1/upload?key=' + IMGBB_API_KEY, {
+    method: 'POST',
+    body: formData
+  })
+  .then(function (res) { return res.json(); })
+  .then(function (data) {
+    if (data && data.success && data.data && data.data.url) {
+      return data.data.url;
+    } else {
+      var errMsg = (data && data.error && data.error.message) ? data.error.message : 'ImgBB upload failed';
+      throw new Error(errMsg);
+    }
+  });
 }
 
 function updateSizeOptions() {
@@ -862,71 +885,101 @@ function saveItem(e) {
   var sizeData = (typeVal !== 'none') ? collectSizePrices() : undefined;
   if (typeVal !== 'none' && !sizeData) return;
 
-  var imgEl = el('imagePreview');
-  var imgData = (imgEl && imgEl.style.display !== 'none') ? imgEl.src : '';
-
-  var editId = getVal('itemEditId');
-  var isEdit = !!editId;
-
-  var sizesArr = [];
-  if (sizeData) {
-    for (var i = 0; i < sizeData.selectedSizes.length; i++) {
-      var s = sizeData.selectedSizes[i];
-      sizesArr.push({
-        key:   s.key,
-        label: s.label,
-        price: sizeData.prices[s.key],
-        cost:  sizeData.costs[s.key],
-        stock: sizeData.stocks[s.key]
-      });
-    }
-  }
-
   var basePrice = num(getVal('itemPrice'));
   var baseCost  = num(getVal('itemCost'));
   if (typeVal === 'none' && basePrice <= 0) { showToast('Enter a sell price', 'error'); return; }
 
-  var item = {
-    id:          isEdit ? editId : 'prod-' + Date.now(),
-    name:        name,
-    brand:       getVal('itemBrand').trim(),
-    category:    catVal,
-    price:       typeVal === 'none' ? basePrice : (sizesArr.length ? sizesArr[0].price : 0),
-    cost:        typeVal === 'none' ? baseCost  : (sizesArr.length ? sizesArr[0].cost  : 0),
-    stock:       typeVal === 'none' ? num(getVal('itemStock')) : 0,
-    lowAlert:    5,
-    description: getVal('itemDescription').trim(),
-    sizes:       sizesArr,
-    image:       imgData
-  };
-
-  if (isEdit) {
-    for (var k = 0; k < menuItems.length; k++) {
-      if (menuItems[k].id === editId) { menuItems[k] = item; break; }
-    }
-    sheetPost('updateProduct', {
-      id: item.id, name: item.name, brand: item.brand, category: item.category,
-      price: item.price, cost: item.cost, stock: item.stock,
-      description: item.description, sizes: JSON.stringify(sizesArr),
-      sizeType: typeVal, image: item.image
-    });
-    showToast('Product updated', 'success');
-  } else {
-    menuItems.push(item);
-    sheetPost('addProduct', {
-      id: item.id, name: item.name, brand: item.brand, category: item.category,
-      price: item.price, cost: item.cost, stock: item.stock,
-      description: item.description, sizes: JSON.stringify(sizesArr),
-      sizeType: typeVal, image: item.image
-    });
-    showToast('Product "' + name + '" added', 'success');
+  var submitBtn = el('itemForm') ? el('itemForm').querySelector('button[type="submit"]') : null;
+  var originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
   }
 
-  saveToStorage();
-  renderMenu();
-  updateUI();
-  renderCategories();
-  closeModal('itemModal');
+  var imgEl = el('imagePreview');
+  var existingImgUrl = (imgEl && imgEl.style.display !== 'none') ? imgEl.src : '';
+
+  var imagePromise;
+  if (pendingImageFile) {
+    showToast('Uploading image to ImgBB...', 'info', 2000);
+    imagePromise = uploadToImgBB(pendingImageFile);
+  } else {
+    imagePromise = Promise.resolve(existingImgUrl);
+  }
+
+  imagePromise
+    .then(function (finalImageUrl) {
+      pendingImageFile = null;
+
+      var editId = getVal('itemEditId');
+      var isEdit = !!editId;
+
+      var sizesArr = [];
+      if (sizeData) {
+        for (var i = 0; i < sizeData.selectedSizes.length; i++) {
+          var s = sizeData.selectedSizes[i];
+          sizesArr.push({
+            key:   s.key,
+            label: s.label,
+            price: sizeData.prices[s.key],
+            cost:  sizeData.costs[s.key],
+            stock: sizeData.stocks[s.key]
+          });
+        }
+      }
+
+      var item = {
+        id:          isEdit ? editId : 'prod-' + Date.now(),
+        name:        name,
+        brand:       getVal('itemBrand').trim(),
+        category:    catVal,
+        price:       typeVal === 'none' ? basePrice : (sizesArr.length ? sizesArr[0].price : 0),
+        cost:        typeVal === 'none' ? baseCost  : (sizesArr.length ? sizesArr[0].cost  : 0),
+        stock:       typeVal === 'none' ? num(getVal('itemStock')) : 0,
+        lowAlert:    5,
+        description: getVal('itemDescription').trim(),
+        sizes:       sizesArr,
+        image:       finalImageUrl || ''
+      };
+
+      if (isEdit) {
+        for (var k = 0; k < menuItems.length; k++) {
+          if (menuItems[k].id === editId) { menuItems[k] = item; break; }
+        }
+        sheetPost('updateProduct', {
+          id: item.id, name: item.name, brand: item.brand, category: item.category,
+          price: item.price, cost: item.cost, stock: item.stock,
+          description: item.description, sizes: JSON.stringify(sizesArr),
+          sizeType: typeVal, image: item.image
+        });
+        showToast('Product updated', 'success');
+      } else {
+        menuItems.push(item);
+        sheetPost('addProduct', {
+          id: item.id, name: item.name, brand: item.brand, category: item.category,
+          price: item.price, cost: item.cost, stock: item.stock,
+          description: item.description, sizes: JSON.stringify(sizesArr),
+          sizeType: typeVal, image: item.image
+        });
+        showToast('Product "' + name + '" added', 'success');
+      }
+
+      saveToStorage();
+      renderMenu();
+      updateUI();
+      renderCategories();
+      closeModal('itemModal');
+    })
+    .catch(function (err) {
+      console.error('Image upload error:', err);
+      showToast('Image upload failed: ' + (err.message || 'Error'), 'error');
+    })
+    .finally(function () {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalBtnHtml;
+      }
+    });
 }
 
 function deleteItem(itemId, event) {
