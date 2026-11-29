@@ -97,26 +97,22 @@ function startupSync() {
   }
   setStatus('Syncing…');
 
-  // Check if there was a recent local write (restock, add product, etc.)
-  // If so, delay the product sync to avoid overwriting uncommitted data
-  var lastWrite = parseInt(localStorage.getItem('velirra_last_write') || '0');
-  var secondsSinceWrite = (Date.now() - lastWrite) / 1000;
-  var skipProductSync = secondsSinceWrite < 15;
-
   fetch(CFG.scriptUrl + '?action=getAll')
     .then(function (res) { return res.json(); })
     .then(function (data) {
-      if (data.categories && data.categories.length) categories = data.categories.map(parseCatRow);
-      // Only overwrite products if no recent local write (prevents restock going to zero)
-      if (!skipProductSync && data.products && data.products.length) menuItems = data.products.map(parseProductRow);
-      if (data.sales      && data.sales.length)      sales      = data.sales.map(parseSaleRow);
-      if (data.orders     && data.orders.length)     orders     = data.orders.map(parseOrderRow);
-      if (data.expenses   && data.expenses.length)   expenses   = data.expenses.map(parseExpRow);
-
-      if (categories.length === 0) categories = DEFAULT_CATEGORIES.slice();
+      // Always overwrite from sheet — sheet is the source of truth.
+      // If sheet is empty it means the user cleared it, so local data is cleared too.
+      if (data.categories !== undefined) {
+        categories = data.categories.length ? data.categories.map(parseCatRow) : [];
+        if (categories.length === 0) categories = DEFAULT_CATEGORIES.slice();
+      }
+      if (data.products !== undefined)  menuItems = data.products.length  ? data.products.map(parseProductRow)  : [];
+      if (data.sales    !== undefined)  sales     = data.sales.length     ? data.sales.map(parseSaleRow)        : [];
+      if (data.orders   !== undefined)  orders    = data.orders.length    ? data.orders.map(parseOrderRow)      : [];
+      if (data.expenses !== undefined)  expenses  = data.expenses.length  ? data.expenses.map(parseExpRow)      : [];
 
       saveToStorage();
-      setStatus(skipProductSync ? 'Synced (stock preserved)' : 'Synced');
+      setStatus('Synced');
       renderCategories();
       renderMenu();
       updateUI();
@@ -125,8 +121,9 @@ function startupSync() {
       else if (activeMainTab === 'analytics') refreshAnalytics();
     })
     .catch(function (err) {
-      console.warn('Startup sync failed:', err);
+      console.warn('Startup sync failed — using local cache:', err);
       setStatus('Offline — using local cache');
+      // On failure keep existing local data as-is
     });
 }
 
@@ -522,6 +519,8 @@ function loadFromStorage() {
     if (o) orders = JSON.parse(o);
     var s = localStorage.getItem('velirra_sales');
     if (s) sales = JSON.parse(s);
+    // Note: local storage is only a fallback cache.
+    // startupSync() always overwrites with fresh sheet data on load.
   } catch (e) {
     console.warn('loadFromStorage error:', e);
   }

@@ -403,13 +403,17 @@ function renderOrdersKPIs() {
   var pending = 0, processing = 0, dispatched = 0, delivered = 0, cancelled = 0, pendingCOD = 0;
   for (var i = 0; i < orders.length; i++) {
     var o = orders[i];
-    if (o.status === 'pending')    pending++;
+    if      (o.status === 'pending')    pending++;
     else if (o.status === 'processing') processing++;
     else if (o.status === 'dispatched') dispatched++;
     else if (o.status === 'delivered')  delivered++;
     else if (o.status === 'cancelled')  cancelled++;
 
-    if (o.type === 'cod' && o.status !== 'delivered' && o.status !== 'cancelled') {
+    // Pending COD = COD-type orders that are not yet delivered or cancelled
+    // Also include walk-in POS orders that are still pending (not yet confirmed paid)
+    var isPendingPayment = (o.status !== 'delivered' && o.status !== 'cancelled');
+    var isCOD = (o.type === 'cod') || (o.type === 'walkin' && o.status === 'pending');
+    if (isPendingPayment && isCOD) {
       pendingCOD += num(o.total);
     }
   }
@@ -843,6 +847,7 @@ function refreshAnalytics() {
   var from = getVal('analyticsFrom');
   var to   = getVal('analyticsTo');
 
+  // Filter sales by date range
   var filteredSales = sales.filter(function (s) {
     var d = s.dateTime ? s.dateTime.slice(0, 10) : '';
     return d >= from && d <= to;
@@ -852,24 +857,35 @@ function refreshAnalytics() {
     return ex.date >= from && ex.date <= to;
   });
 
-  // Exclude cancelled POS orders from analytics
+  // Build lookup maps for order statuses linked to POS sales
+  var deliveredSaleIds = {};
   var cancelledSaleIds = {};
   for (var i = 0; i < orders.length; i++) {
     var o = orders[i];
-    if (o.status === 'cancelled' && o.fromPOS === true && o.saleId) {
-      cancelledSaleIds[o.saleId] = true;
+    if (o.saleId) {
+      if (o.status === 'delivered')  deliveredSaleIds[o.saleId]  = true;
+      if (o.status === 'cancelled')  cancelledSaleIds[o.saleId]  = true;
     }
   }
 
+  // Analytics only counts:
+  // - POS sales whose linked order is 'delivered'
+  // - Non-POS sales (manual orders) always counted
+  // - Cancelled orders are excluded entirely
   var activeSales = filteredSales.filter(function (s) {
-    return !cancelledSaleIds[s.id];
+    if (cancelledSaleIds[s.id]) return false;      // cancelled — skip
+    // If this sale has a linked order, only count if delivered
+    if (deliveredSaleIds[s.id]) return true;        // delivered — count
+    // No linked order found = manual/non-POS sale — count it
+    var hasLinkedOrder = false;
+    for (var j = 0; j < orders.length; j++) {
+      if (orders[j].saleId === s.id) { hasLinkedOrder = true; break; }
+    }
+    return !hasLinkedOrder; // count only if no linked order (manual sale)
   });
 
   var totalOrderCount = activeSales.length;
-  var totalRevenue    = 0;
-  var grossProfit     = 0;
-  var totalCOGS       = 0;
-  var totalItemsSold  = 0;
+  var totalRevenue = 0, grossProfit = 0, totalCOGS = 0, totalItemsSold = 0;
 
   for (var j = 0; j < activeSales.length; j++) {
     var s = activeSales[j];
@@ -877,7 +893,7 @@ function refreshAnalytics() {
     grossProfit  += num(s.profit);
     if (s.items) {
       for (var k = 0; k < s.items.length; k++) {
-        totalCOGS      += num(s.items[k].cost)  * num(s.items[k].qty);
+        totalCOGS      += num(s.items[k].cost) * num(s.items[k].qty);
         totalItemsSold += num(s.items[k].qty);
       }
     }
@@ -886,19 +902,19 @@ function refreshAnalytics() {
   var totalExpenses = 0;
   for (var ex = 0; ex < filteredExpenses.length; ex++) totalExpenses += num(filteredExpenses[ex].amount);
 
-  var netProfit            = grossProfit - totalExpenses;
-  var avgCostPerPerfume    = totalItemsSold > 0 ? totalCOGS / totalItemsSold : 0;
+  var netProfit         = grossProfit - totalExpenses;
+  var avgCostPerPerfume = totalItemsSold > 0 ? totalCOGS / totalItemsSold : 0;
 
-  setElText('anTotalOrders',        totalOrderCount);
-  setElText('anTotalRevenue',       CFG.currency + ' ' + fmt(totalRevenue));
-  setElText('anGrossProfit',        CFG.currency + ' ' + fmt(grossProfit));
-  setElText('anTotalExpenses',      CFG.currency + ' ' + fmt(totalExpenses));
-  setElText('anAvgCostPerPerfume',  CFG.currency + ' ' + fmt(avgCostPerPerfume));
+  setElText('anTotalOrders',       totalOrderCount);
+  setElText('anTotalRevenue',      CFG.currency + ' ' + fmt(totalRevenue));
+  setElText('anGrossProfit',       CFG.currency + ' ' + fmt(grossProfit));
+  setElText('anTotalExpenses',     CFG.currency + ' ' + fmt(totalExpenses));
+  setElText('anAvgCostPerPerfume', CFG.currency + ' ' + fmt(avgCostPerPerfume));
 
   var netEl = el('anNetProfit');
   if (netEl) {
     netEl.innerHTML = CFG.currency + ' ' + fmt(netProfit);
-    netEl.style.color = netProfit >= 0 ? 'var(--jade)' : 'var(--red, #ef4444)';
+    netEl.style.color = netProfit >= 0 ? 'var(--jade)' : '#ef4444';
   }
 
   renderTransactionTable(activeSales);
