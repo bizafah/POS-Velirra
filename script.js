@@ -138,19 +138,30 @@ function parseCatRow(r) {
 }
 
 function parseProductRow(r) {
+  // code.js sends back a Sizes JSON string built from flat sheet columns
   var sizes = [];
   try { sizes = r.Sizes ? JSON.parse(r.Sizes) : []; } catch (e) { sizes = []; }
+  if (!Array.isArray(sizes)) sizes = [];
+
+  var sizeType = str(r.SizeType) || 'none';
+
+  // For single items, stock/cost/price come from the flat Single columns
+  var singleStock = num(r.Stock_Single !== undefined ? r.Stock_Single : r.Stock);
+  var singlePrice = num(r.Price_Single !== undefined ? r.Price_Single : r.Price);
+  var singleCost  = num(r.Cost_Single  !== undefined ? r.Cost_Single  : r.Cost);
+
   return {
     id:          str(r.ID),
     name:        str(r.Name),
     brand:       str(r.Brand),
     category:    str(r.Category),
-    price:       num(r.Price),
-    cost:        num(r.Cost),
-    stock:       num(r.Stock),
+    price:       sizeType === 'none' ? singlePrice : (sizes.length ? sizes[0].price : singlePrice),
+    cost:        sizeType === 'none' ? singleCost  : (sizes.length ? sizes[0].cost  : singleCost),
+    stock:       sizeType === 'none' ? singleStock : 0,
     lowAlert:    num(r.LowAlert) || 5,
     description: str(r.Description),
     sizes:       sizes,
+    sizeType:    sizeType,
     image:       str(r.Image)
   };
 }
@@ -789,9 +800,9 @@ function removeImage() {
 }
 
 function updateSizeOptions() {
-  var typeVal = getVal('itemSizeType');
-  var container = el('sizePricesContainer');
-  var baseRow   = el('basePriceRow');
+  var typeVal    = getVal('itemSizeType');
+  var container  = el('sizePricesContainer');
+  var baseRow    = el('basePriceRow');
   var sizeInputs = el('sizeInputs');
 
   if (typeVal === 'none') {
@@ -803,23 +814,22 @@ function updateSizeOptions() {
   baseRow.style.display   = 'none';
 
   var preset = SIZE_PRESETS[typeVal];
-  var html = '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 12px;">';
-  html += '<span style="font-size:11px;font-weight:600;color:var(--gray-500);">Size</span>';
-  html += '<span style="font-size:11px;font-weight:600;color:var(--gray-500);">Sell Price</span>';
-  html += '<span style="font-size:11px;font-weight:600;color:var(--gray-500);">Cost Price</span>';
+  var html = '<div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:8px 10px;align-items:center;">';
+  html += '<span style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;">Size</span>';
+  html += '<span style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;">Sell Price</span>';
+  html += '<span style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;">Cost Price</span>';
+  html += '<span style="font-size:11px;font-weight:700;color:var(--gray-500);text-transform:uppercase;">Stock</span>';
 
   for (var i = 0; i < preset.sizes.length; i++) {
     var s = preset.sizes[i];
-    html += '<div style="display:contents;">';
-    html += '<span style="font-size:13px;font-weight:500;color:var(--gray-700);display:flex;align-items:center;">' + s.label + '</span>';
-    html += '<div class="input-prefix"><span>$</span><input type="number" id="price_' + s.key + '" placeholder="0.00" min="0" step="0.01" /></div>';
-    html += '<div class="input-prefix"><span>$</span><input type="number" id="cost_' + s.key + '" placeholder="0.00" min="0" step="0.01" /></div>';
-    html += '</div>';
+    html += '<span style="font-size:13px;font-weight:600;color:var(--gray-700);">' + s.label + '</span>';
+    html += '<div class="input-prefix"><span>' + CFG.currency + '</span><input type="number" id="price_' + s.key + '" placeholder="0.00" min="0" step="0.01" /></div>';
+    html += '<div class="input-prefix"><span>' + CFG.currency + '</span><input type="number" id="cost_'  + s.key + '" placeholder="0.00" min="0" step="0.01" /></div>';
+    html += '<input type="number" id="stock_' + s.key + '" placeholder="0" min="0" style="padding:9px 10px;border:2px solid var(--gray-200);border-radius:var(--radius);font-size:13px;width:100%;" />';
   }
   html += '</div>';
   sizeInputs.innerHTML = html;
 }
-
 function collectSizePrices() {
   var typeVal = getVal('itemSizeType');
   if (typeVal === 'none') return undefined;
@@ -894,7 +904,8 @@ function saveItem(e) {
     sheetPost('updateProduct', {
       id: item.id, name: item.name, brand: item.brand, category: item.category,
       price: item.price, cost: item.cost, stock: item.stock,
-      description: item.description, sizes: JSON.stringify(sizesArr), image: item.image
+      description: item.description, sizes: JSON.stringify(sizesArr),
+      sizeType: typeVal, image: item.image
     });
     showToast('Product updated', 'success');
   } else {
@@ -902,7 +913,8 @@ function saveItem(e) {
     sheetPost('addProduct', {
       id: item.id, name: item.name, brand: item.brand, category: item.category,
       price: item.price, cost: item.cost, stock: item.stock,
-      description: item.description, sizes: JSON.stringify(sizesArr), image: item.image
+      description: item.description, sizes: JSON.stringify(sizesArr),
+      sizeType: typeVal, image: item.image
     });
     showToast('Product "' + name + '" added', 'success');
   }
