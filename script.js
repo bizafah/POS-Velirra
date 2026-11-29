@@ -643,7 +643,32 @@ function processPayment() {
     if (p && typeof p.stock === 'number') p.stock = Math.max(0, p.stock - ci.quantity);
   });
   sales.push(sale);
-  saveToStorage(); showReceipt(sale); pushSaleToSheets(sale);
+
+  // ── Mirror this POS sale into Order Tracking ──
+  // Type = walk-in, Status = delivered (it was paid on the spot)
+  var posOrder = {
+    id:           sale.id,
+    date:         sale.dateTime.slice(0, 10),
+    customerName: sale.customer || 'Walk-in Customer',
+    phone:        '',
+    city:         '',
+    address:      '',
+    type:         'walkin',
+    status:       'delivered',
+    tracking:     '',
+    notes:        'POS sale — ' + sale.payment + ' payment',
+    items:        sale.items.map(function (i) {
+      return { name: i.name + (i.sizeLabel ? ' (' + i.sizeLabel + ')' : ''), qty: i.quantity, price: i.price };
+    }),
+    discount:     sale.discount,
+    shipping:     0,
+    total:        sale.total,
+    createdAt:    sale.dateTime,
+    fromPOS:      true,   // flag so it shows as POS origin in the orders table
+  };
+  orders.push(posOrder);
+
+  saveToStorage(); showReceipt(sale); pushSaleToSheets(sale); pushOrderToSheets(posOrder);
   currentOrder = [];
   ['discountValue','customerName','cashReceived','manualTaxAmount','manualServiceAmount'].forEach(function (id) { el(id) && (el(id).value = ''); });
   el('applyTax')     && (el('applyTax').checked     = false);
@@ -879,7 +904,9 @@ function renderOrdersTable(list) {
       '<td>' + (o.city || '—') + '</td>' +
       '<td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + itemsSummary + '">' + itemsSummary + '</td>' +
       '<td style="font-weight:700;color:var(--jade-dark);">' + CFG.currency + fmt(o.total) + '</td>' +
-      '<td><span class="order-type-pill ' + o.type + '">' + o.type.toUpperCase() + '</span></td>' +
+      '<td><span class="order-type-pill ' + o.type + '">' + o.type.toUpperCase() + '</span>' +
+        (o.fromPOS ? ' <span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:rgba(0,168,107,.12);color:var(--jade-dark);margin-left:4px;">POS</span>' : '') +
+      '</td>' +
       '<td><select class="status-select-inline" onchange="quickUpdateStatus(\'' + o.id + '\',this.value)">' + statusOpts + '</select></td>' +
       '<td style="white-space:nowrap;">' +
         '<button class="btn-outline" style="padding:3px 9px;font-size:11px;" onclick="viewOrderDetail(\'' + o.id + '\')">View</button> ' +
