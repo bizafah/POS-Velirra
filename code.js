@@ -1,303 +1,388 @@
 /**
  * ═══════════════════════════════════════════════════════════
- *  VELIRRA POS — Google Apps Script (code.js)
+ *  VELIRRA POS — Google Apps Script (code.js)  v2.0
  *
  *  DEPLOY INSTRUCTIONS:
- *  1. Go to script.google.com and create a new project
- *  2. Paste this entire file into the editor
- *  3. Click Deploy → New Deployment
- *  4. Type: Web App
- *  5. Execute as: Me
- *  6. Who has access: Anyone
- *  7. Click Deploy and copy the Web App URL
- *  8. Paste that URL into Velirra POS Settings → Script URL
+ *  1. Go to script.google.com and open your project (or create new)
+ *  2. Replace ALL existing code with this file
+ *  3. Click Deploy → Manage Deployments → Edit existing deployment
+ *     (or New Deployment if first time)
+ *  4. Type: Web App | Execute as: Me | Access: Anyone
+ *  5. Click Deploy and copy the Web App URL
+ *  6. Paste URL into Velirra POS config.js → scriptUrl
  *
- *  SHEET SETUP (create these tabs in your Google Sheet):
- *  - Products  : ID | Name | Brand | Category | Size | Price | Cost | Stock | LowAlert | Description
- *  - Sales     : ID | DateTime | Customer | Items | Payment | Discount | Total | Profit
- *  - Expenses  : ID | Date | Category | Description | Amount
+ *  SHEET TABS REQUIRED (auto-created if missing):
+ *  - Categories : ID | Name | Icon | Color
+ *  - Products   : ID | Name | Brand | Category | Price | Cost | Stock | LowAlert | Description | Sizes
+ *  - Sales      : ID | DateTime | Customer | Items | Payment | Discount | TaxAmt | SvcAmt | Total | Profit
+ *  - Orders     : ID | Date | CustomerName | Phone | City | Address | Type | Status | Tracking | Notes | Items | Discount | Shipping | Total | CreatedAt | FromPOS
+ *  - Expenses   : ID | Date | Category | Description | Amount
  * ═══════════════════════════════════════════════════════════
  */
 
-// ── Entry point for POST requests from the POS app ──
+// ── CORS helper — allows browser fetch ──
+function setCORSHeaders(output) {
+  return output;
+}
+
+// ── POST entry point ──
 function doPost(e) {
   try {
-    const payload = JSON.parse(e.postData.contents);
-    const action  = payload.action;
-    const data    = payload.data;
+    var payload = JSON.parse(e.postData.contents);
+    var action  = payload.action;
+    var data    = payload.data || {};
+    var result;
 
-    let result;
-    if      (action === 'addSale')       result = addSale(data);
-    else if (action === 'addProduct')    result = addProduct(data);
-    else if (action === 'updateProduct') result = updateProduct(data);
-    else if (action === 'deleteProduct') result = deleteProduct(data.id);
-    else if (action === 'addExpense')    result = addExpense(data);
-    else if (action === 'deleteExpense') result = deleteExpense(data.id);
-    else if (action === 'updateStock')   result = updateStock(data.id, data.stock);
-    else                                 result = { success: false, error: 'Unknown action: ' + action };
+    switch (action) {
+      // ── READ ALL (startup sync) ──
+      case 'getAll':          result = getAllData();              break;
+
+      // ── CATEGORIES ──
+      case 'addCategory':     result = addCategory(data);        break;
+      case 'deleteCategory':  result = deleteCategory(data.id);  break;
+
+      // ── PRODUCTS ──
+      case 'addProduct':      result = upsertProduct(data, false); break;
+      case 'updateProduct':   result = upsertProduct(data, true);  break;
+      case 'deleteProduct':   result = deleteProduct(data.id);    break;
+      case 'updateStock':     result = updateStock(data.id, data.stock); break;
+      case 'restockSize':     result = restockSize(data.id, data.sizeKey, data.qty); break;
+
+      // ── SALES ──
+      case 'addSale':         result = addSale(data);            break;
+
+      // ── ORDERS ──
+      case 'addOrder':        result = upsertOrder(data, false);  break;
+      case 'updateOrder':     result = upsertOrder(data, true);   break;
+      case 'deleteOrder':     result = deleteOrder(data.id);      break;
+      case 'updateOrderStatus': result = updateOrderStatus(data.id, data.status); break;
+
+      // ── EXPENSES ──
+      case 'addExpense':      result = addExpense(data);          break;
+      case 'deleteExpense':   result = deleteExpense(data.id);    break;
+
+      default:
+        result = { success: false, error: 'Unknown action: ' + action };
+    }
 
     return jsonResponse(result);
   } catch (err) {
-    return jsonResponse({ success: false, error: err.message });
+    return jsonResponse({ success: false, error: err.toString() });
   }
 }
 
-// ── Entry point for GET requests (health check) ──
+// ── GET entry point: health check OR getAll ──
 function doGet(e) {
-  return jsonResponse({ success: true, message: 'Velirra POS script is running.' });
+  var action = e.parameter && e.parameter.action;
+  if (action === 'getAll') {
+    try { return jsonResponse(getAllData()); }
+    catch (err) { return jsonResponse({ success: false, error: err.toString() }); }
+  }
+  return jsonResponse({ success: true, message: 'Velirra POS script v2.0 is running.' });
 }
 
-// ─────────────────────────────────────────────
-//  SALES
-// ─────────────────────────────────────────────
+// ═══════════════════════════════════════════
+//  GET ALL — returns every sheet in one call
+// ═══════════════════════════════════════════
+function getAllData() {
+  return {
+    success:    true,
+    categories: sheetToObjects('Categories'),
+    products:   sheetToObjects('Products'),
+    sales:      sheetToObjects('Sales'),
+    orders:     sheetToObjects('Orders'),
+    expenses:   sheetToObjects('Expenses'),
+  };
+}
 
-function addSale(data) {
-  const sheet = getSheet('Sales');
-  const headers = getHeaders(sheet);
+// ═══════════════════════════════════════════
+//  CATEGORIES
+// ═══════════════════════════════════════════
+function addCategory(data) {
+  var sheet   = getSheet('Categories');
+  var headers = getHeaders(sheet);
+  if (rowExists(sheet, headers, 'ID', data.id))
+    return { success: false, error: 'Category already exists: ' + data.id };
+  sheet.appendRow(buildRow(headers, { 'ID': data.id, 'Name': data.name, 'Icon': data.icon || '', 'Color': data.color || '' }));
+  return { success: true, message: 'Category added', id: data.id };
+}
 
-  // Avoid duplicate IDs
-  if (rowExists(sheet, headers, 'ID', data.id)) {
-    return { success: false, error: 'Sale ID already exists: ' + data.id };
+function deleteCategory(id) {
+  return deleteRowById('Categories', id);
+}
+
+// ═══════════════════════════════════════════
+//  PRODUCTS
+// ═══════════════════════════════════════════
+function upsertProduct(data, isUpdate) {
+  var sheet   = getSheet('Products');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', data.id);
+
+  var rowData = {
+    'ID':          data.id,
+    'Name':        data.name        || '',
+    'Brand':       data.brand       || '',
+    'Category':    data.category    || '',
+    'Price':       data.price       || 0,
+    'Cost':        data.cost        || 0,
+    'Stock':       data.stock       !== undefined ? data.stock : 0,
+    'LowAlert':    data.lowAlert    || 5,
+    'Description': data.description || '',
+    'Sizes':       data.sizes       ? JSON.stringify(data.sizes) : '',
+  };
+
+  if (rowIdx === -1) {
+    sheet.appendRow(buildRow(headers, rowData));
+    return { success: true, message: 'Product added', id: data.id };
+  } else {
+    updateRowFields(sheet, headers, rowIdx, rowData);
+    return { success: true, message: 'Product updated', id: data.id };
   }
+}
 
-  const row = buildRow(headers, {
+function deleteProduct(id) {
+  return deleteRowById('Products', id);
+}
+
+function updateStock(id, newStock) {
+  var sheet   = getSheet('Products');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', id);
+  if (rowIdx === -1) return { success: false, error: 'Product not found: ' + id };
+  var colIdx = headers.indexOf('Stock');
+  if (colIdx !== -1) sheet.getRange(rowIdx, colIdx + 1).setValue(newStock);
+  return { success: true, id: id, stock: newStock };
+}
+
+function restockSize(productId, sizeKey, addQty) {
+  var sheet   = getSheet('Products');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', productId);
+  if (rowIdx === -1) return { success: false, error: 'Product not found' };
+
+  var sizesCol = headers.indexOf('Sizes');
+  if (sizesCol === -1) return { success: false, error: 'No Sizes column' };
+
+  var sizesRaw = sheet.getRange(rowIdx, sizesCol + 1).getValue();
+  var sizes    = {};
+  try { sizes = JSON.parse(sizesRaw || '{}'); } catch (e) {}
+
+  if (!sizes.stock) sizes.stock = {};
+  sizes.stock[sizeKey] = (parseInt(sizes.stock[sizeKey]) || 0) + parseInt(addQty);
+
+  sheet.getRange(rowIdx, sizesCol + 1).setValue(JSON.stringify(sizes));
+  return { success: true, productId: productId, sizeKey: sizeKey, newQty: sizes.stock[sizeKey] };
+}
+
+function decrementStock(productId, qty) {
+  var sheet   = getSheet('Products');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', String(productId));
+  if (rowIdx === -1) return;
+  var stockCol = headers.indexOf('Stock');
+  if (stockCol === -1) return;
+  var cell    = sheet.getRange(rowIdx, stockCol + 1);
+  var current = parseInt(cell.getValue()) || 0;
+  cell.setValue(Math.max(0, current - qty));
+}
+
+// ═══════════════════════════════════════════
+//  SALES
+// ═══════════════════════════════════════════
+function addSale(data) {
+  var sheet   = getSheet('Sales');
+  var headers = getHeaders(sheet);
+  if (rowExists(sheet, headers, 'ID', data.id))
+    return { success: false, error: 'Sale already exists: ' + data.id };
+
+  sheet.appendRow(buildRow(headers, {
     'ID':       data.id,
     'DateTime': data.dateTime,
     'Customer': data.customer || '',
-    'Items':    data.items,
-    'Payment':  data.payment,
-    'Discount': data.discount,
-    'Total':    data.total,
-    'Profit':   data.profit,
-  });
+    'Items':    data.items    || '',
+    'Payment':  data.payment  || '',
+    'Discount': data.discount || 0,
+    'TaxAmt':   data.taxAmt   || 0,
+    'SvcAmt':   data.svcAmt   || 0,
+    'Total':    data.total    || 0,
+    'Profit':   data.profit   || 0,
+  }));
 
-  sheet.appendRow(row);
-
-  // Also decrement stock for each sold item
-  if (data.items) {
+  // Decrement stock for each item sold
+  if (data.itemsArr) {
     try {
-      const items = JSON.parse(data.items);
-      items.forEach(function(item) {
-        decrementStock(item.id, item.qty);
-      });
-    } catch (err) { /* items may already be a string */ }
+      var items = typeof data.itemsArr === 'string' ? JSON.parse(data.itemsArr) : data.itemsArr;
+      items.forEach(function(item) { decrementStock(item.id, item.quantity); });
+    } catch (err) {}
   }
 
   return { success: true, message: 'Sale recorded', id: data.id };
 }
 
-// ─────────────────────────────────────────────
-//  PRODUCTS
-// ─────────────────────────────────────────────
+// ═══════════════════════════════════════════
+//  ORDERS
+// ═══════════════════════════════════════════
+function upsertOrder(data, isUpdate) {
+  var sheet   = getSheet('Orders');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', data.id);
 
-function addProduct(data) {
-  const sheet   = getSheet('Products');
-  const headers = getHeaders(sheet);
-
-  if (rowExists(sheet, headers, 'ID', data.id)) {
-    return updateProduct(data);
-  }
-
-  const row = buildRow(headers, {
-    'ID':          data.id,
-    'Name':        data.name,
-    'Brand':       data.brand        || '',
-    'Category':    data.category,
-    'Size':        data.size         || '',
-    'Price':       data.price,
-    'Cost':        data.cost         || '',
-    'Stock':       data.stock,
-    'LowAlert':    data.lowAlert     || 5,
-    'Description': data.description  || '',
-  });
-
-  sheet.appendRow(row);
-  return { success: true, message: 'Product added', id: data.id };
-}
-
-function updateProduct(data) {
-  const sheet   = getSheet('Products');
-  const headers = getHeaders(sheet);
-  const rowIdx  = findRow(sheet, headers, 'ID', data.id);
-
-  if (rowIdx === -1) {
-    return addProduct(data);
-  }
-
-  const colMap = {
-    'Name':        data.name,
-    'Brand':       data.brand        || '',
-    'Category':    data.category,
-    'Size':        data.size         || '',
-    'Price':       data.price,
-    'Cost':        data.cost         || '',
-    'Stock':       data.stock,
-    'LowAlert':    data.lowAlert     || 5,
-    'Description': data.description  || '',
+  var rowData = {
+    'ID':           data.id,
+    'Date':         data.date         || '',
+    'CustomerName': data.customerName || '',
+    'Phone':        data.phone        || '',
+    'City':         data.city         || '',
+    'Address':      data.address      || '',
+    'Type':         data.type         || 'cod',
+    'Status':       data.status       || 'pending',
+    'Tracking':     data.tracking     || '',
+    'Notes':        data.notes        || '',
+    'Items':        data.items        ? JSON.stringify(data.items) : '',
+    'Discount':     data.discount     || 0,
+    'Shipping':     data.shipping     || 0,
+    'Total':        data.total        || 0,
+    'CreatedAt':    data.createdAt    || new Date().toISOString(),
+    'FromPOS':      data.fromPOS      ? 'true' : 'false',
   };
 
-  Object.keys(colMap).forEach(function(col) {
-    const colIdx = headers.indexOf(col);
-    if (colIdx !== -1) {
-      sheet.getRange(rowIdx, colIdx + 1).setValue(colMap[col]);
-    }
-  });
-
-  return { success: true, message: 'Product updated', id: data.id };
-}
-
-function deleteProduct(id) {
-  const sheet   = getSheet('Products');
-  const headers = getHeaders(sheet);
-  const rowIdx  = findRow(sheet, headers, 'ID', id);
-
-  if (rowIdx === -1) return { success: false, error: 'Product not found: ' + id };
-  sheet.deleteRow(rowIdx);
-  return { success: true, message: 'Product deleted', id: id };
-}
-
-function updateStock(id, newStock) {
-  const sheet   = getSheet('Products');
-  const headers = getHeaders(sheet);
-  const rowIdx  = findRow(sheet, headers, 'ID', id);
-
-  if (rowIdx === -1) return { success: false, error: 'Product not found: ' + id };
-
-  const colIdx = headers.indexOf('Stock');
-  if (colIdx !== -1) sheet.getRange(rowIdx, colIdx + 1).setValue(newStock);
-  return { success: true, message: 'Stock updated', id: id, stock: newStock };
-}
-
-function decrementStock(productId, qty) {
-  const sheet   = getSheet('Products');
-  const headers = getHeaders(sheet);
-  const rowIdx  = findRow(sheet, headers, 'ID', productId);
-  if (rowIdx === -1) return;
-
-  const stockCol = headers.indexOf('Stock');
-  if (stockCol === -1) return;
-
-  const cell       = sheet.getRange(rowIdx, stockCol + 1);
-  const current    = parseInt(cell.getValue()) || 0;
-  const newStock   = Math.max(0, current - qty);
-  cell.setValue(newStock);
-}
-
-// ─────────────────────────────────────────────
-//  EXPENSES
-// ─────────────────────────────────────────────
-
-function addExpense(data) {
-  const sheet   = getSheet('Expenses');
-  const headers = getHeaders(sheet);
-
-  if (rowExists(sheet, headers, 'ID', data.id)) {
-    return { success: false, error: 'Expense ID already exists: ' + data.id };
+  if (rowIdx === -1) {
+    sheet.appendRow(buildRow(headers, rowData));
+    return { success: true, message: 'Order added', id: data.id };
+  } else {
+    updateRowFields(sheet, headers, rowIdx, rowData);
+    return { success: true, message: 'Order updated', id: data.id };
   }
+}
 
-  const row = buildRow(headers, {
+function deleteOrder(id) {
+  return deleteRowById('Orders', id);
+}
+
+function updateOrderStatus(id, status) {
+  var sheet   = getSheet('Orders');
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', id);
+  if (rowIdx === -1) return { success: false, error: 'Order not found: ' + id };
+  var colIdx = headers.indexOf('Status');
+  if (colIdx !== -1) sheet.getRange(rowIdx, colIdx + 1).setValue(status);
+  return { success: true, id: id, status: status };
+}
+
+// ═══════════════════════════════════════════
+//  EXPENSES
+// ═══════════════════════════════════════════
+function addExpense(data) {
+  var sheet   = getSheet('Expenses');
+  var headers = getHeaders(sheet);
+  if (rowExists(sheet, headers, 'ID', data.id))
+    return { success: false, error: 'Expense already exists: ' + data.id };
+  sheet.appendRow(buildRow(headers, {
     'ID':          data.id,
     'Date':        data.date,
     'Category':    data.category,
     'Description': data.description,
     'Amount':      data.amount,
-  });
-
-  sheet.appendRow(row);
+  }));
   return { success: true, message: 'Expense added', id: data.id };
 }
 
 function deleteExpense(id) {
-  const sheet   = getSheet('Expenses');
-  const headers = getHeaders(sheet);
-  const rowIdx  = findRow(sheet, headers, 'ID', id);
-
-  if (rowIdx === -1) return { success: false, error: 'Expense not found: ' + id };
-  sheet.deleteRow(rowIdx);
-  return { success: true, message: 'Expense deleted', id: id };
+  return deleteRowById('Expenses', id);
 }
 
-// ─────────────────────────────────────────────
+// ═══════════════════════════════════════════
 //  UTILITY HELPERS
-// ─────────────────────────────────────────────
+// ═══════════════════════════════════════════
 
-/**
- * Get a sheet by name. Auto-creates it with a header row if missing.
- */
+var SHEET_HEADERS = {
+  'Categories': ['ID','Name','Icon','Color'],
+  'Products':   ['ID','Name','Brand','Category','Price','Cost','Stock','LowAlert','Description','Sizes'],
+  'Sales':      ['ID','DateTime','Customer','Items','Payment','Discount','TaxAmt','SvcAmt','Total','Profit'],
+  'Orders':     ['ID','Date','CustomerName','Phone','City','Address','Type','Status','Tracking','Notes','Items','Discount','Shipping','Total','CreatedAt','FromPOS'],
+  'Expenses':   ['ID','Date','Category','Description','Amount'],
+};
+
 function getSheet(name) {
-  const ss    = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet   = ss.getSheetByName(name);
-
+  var ss    = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(name);
   if (!sheet) {
     sheet = ss.insertSheet(name);
-    // Write default headers
-    const defaultHeaders = {
-      'Products': ['ID','Name','Brand','Category','Size','Price','Cost','Stock','LowAlert','Description'],
-      'Sales':    ['ID','DateTime','Customer','Items','Payment','Discount','Total','Profit'],
-      'Expenses': ['ID','Date','Category','Description','Amount'],
-    };
-    if (defaultHeaders[name]) {
-      sheet.appendRow(defaultHeaders[name]);
-      sheet.getRange(1, 1, 1, defaultHeaders[name].length)
-        .setFontWeight('bold')
-        .setBackground('#1a3a2e')
-        .setFontColor('#ffffff');
-      sheet.setFrozenRows(1);
-    }
+    var hdrs = SHEET_HEADERS[name] || ['ID'];
+    sheet.appendRow(hdrs);
+    sheet.getRange(1, 1, 1, hdrs.length)
+      .setFontWeight('bold')
+      .setBackground('#00A86B')
+      .setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-/**
- * Returns the first-row header values as a lowercase-trimmed array.
- */
 function getHeaders(sheet) {
-  const lastCol = sheet.getLastColumn();
+  var lastCol = sheet.getLastColumn();
   if (lastCol === 0) return [];
-  return sheet.getRange(1, 1, 1, lastCol)
-    .getValues()[0]
+  return sheet.getRange(1, 1, 1, lastCol).getValues()[0]
     .map(function(h) { return String(h).trim(); });
 }
 
-/**
- * Build a row array aligned to the sheet headers.
- */
 function buildRow(headers, dataMap) {
   return headers.map(function(h) {
     return dataMap.hasOwnProperty(h) ? dataMap[h] : '';
   });
 }
 
-/**
- * Find the 1-indexed row number where column `colName` equals `value`.
- * Returns -1 if not found.
- */
 function findRow(sheet, headers, colName, value) {
-  const colIdx = headers.indexOf(colName);
+  var colIdx = headers.indexOf(colName);
   if (colIdx === -1) return -1;
-
-  const lastRow = sheet.getLastRow();
+  var lastRow = sheet.getLastRow();
   if (lastRow < 2) return -1;
-
-  const colData = sheet.getRange(2, colIdx + 1, lastRow - 1, 1).getValues();
+  var colData = sheet.getRange(2, colIdx + 1, lastRow - 1, 1).getValues();
   for (var i = 0; i < colData.length; i++) {
-    if (String(colData[i][0]).trim() === String(value).trim()) {
-      return i + 2; // 1-indexed, offset by header row
-    }
+    if (String(colData[i][0]).trim() === String(value).trim()) return i + 2;
   }
   return -1;
 }
 
-/**
- * Returns true if a row with the given value in colName already exists.
- */
 function rowExists(sheet, headers, colName, value) {
   return findRow(sheet, headers, colName, value) !== -1;
 }
 
-/**
- * Returns a JSON ContentService response.
- */
+function updateRowFields(sheet, headers, rowIdx, dataMap) {
+  Object.keys(dataMap).forEach(function(col) {
+    var colIdx = headers.indexOf(col);
+    if (colIdx !== -1) sheet.getRange(rowIdx, colIdx + 1).setValue(dataMap[col]);
+  });
+}
+
+function deleteRowById(sheetName, id) {
+  var sheet   = getSheet(sheetName);
+  var headers = getHeaders(sheet);
+  var rowIdx  = findRow(sheet, headers, 'ID', id);
+  if (rowIdx === -1) return { success: false, error: sheetName + ' row not found: ' + id };
+  sheet.deleteRow(rowIdx);
+  return { success: true, message: sheetName + ' row deleted', id: id };
+}
+
+// Convert entire sheet to array of objects keyed by header
+function sheetToObjects(sheetName) {
+  var sheet = getSheet(sheetName);
+  var lastRow = sheet.getLastRow();
+  var lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol === 0) return [];
+
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    .map(function(h) { return String(h).trim(); });
+  var rows    = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+  return rows.map(function(row) {
+    var obj = {};
+    headers.forEach(function(h, i) { obj[h] = row[i]; });
+    return obj;
+  }).filter(function(obj) { return obj['ID'] && String(obj['ID']).trim() !== ''; });
+}
+
 function jsonResponse(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
