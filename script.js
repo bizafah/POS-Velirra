@@ -517,13 +517,12 @@ function loadFromStorage() {
 // ─────────────────────────────────────────────
 function sheetPost(action, data) {
   if (!CFG.scriptUrl) return;
+  // Serialize any array/object fields that need to stay as JSON
   var payload = { action: action, data: data };
-  // Use cors mode so we can read the response; Apps Script must allow CORS
-  // Falls back silently — local state is already updated before this call
   fetch(CFG.scriptUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },  // text/plain avoids preflight
-    body: JSON.stringify(payload)
+    method:  'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body:    JSON.stringify(payload)
   }).catch(function (e) { console.warn('sheetPost error:', action, e); });
 }
 

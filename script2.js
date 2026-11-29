@@ -83,6 +83,7 @@ function renderInventoryTable(filter) {
     html += '<td>' + stk + '</td>';
     html += '<td>' + statusHtml + '</td>';
     html += '<td>';
+    html += '<button class="btn-icon-sm" onclick="openRestockModal(\'' + item.id + '\')" title="Restock"><i class="fas fa-plus-circle"></i></button> ';
     html += '<button class="btn-icon-sm" onclick="editFromInv(\'' + item.id + '\')" title="Edit"><i class="fas fa-edit"></i></button> ';
     html += '<button class="btn-icon-sm danger" onclick="deleteFromInv(\'' + item.id + '\')" title="Delete"><i class="fas fa-trash"></i></button>';
     html += '</td>';
@@ -1041,4 +1042,109 @@ function exportAnalyticsCSV() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   showToast('CSV exported', 'success');
+}
+
+// ─────────────────────────────────────────────
+// 22. RESTOCK
+// ─────────────────────────────────────────────
+
+function openRestockModal(productId) {
+  var item = null;
+  for (var i = 0; i < menuItems.length; i++) {
+    if (menuItems[i].id === productId) { item = menuItems[i]; break; }
+  }
+  if (!item) return;
+
+  setVal('restockProductId', item.id);
+  setElText('restockProductName', item.name);
+  setElText('restockProductBrand', item.brand || '');
+
+  var fields = el('restockFields');
+  if (!fields) return;
+
+  var html = '';
+
+  if (item.sizes && item.sizes.length > 0) {
+    // Per-size restock rows
+    html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 10px;margin-bottom:4px;">';
+    html += '<span style="font-size:10px;font-weight:700;color:var(--gray-400);text-transform:uppercase;">Size</span>';
+    html += '<span style="font-size:10px;font-weight:700;color:var(--gray-400);text-transform:uppercase;">Current</span>';
+    html += '<span style="font-size:10px;font-weight:700;color:var(--gray-400);text-transform:uppercase;">Add Qty</span>';
+    html += '</div>';
+
+    for (var j = 0; j < item.sizes.length; j++) {
+      var s = item.sizes[j];
+      html += '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 10px;align-items:center;padding:8px;background:var(--gray-50);border-radius:var(--radius-sm);border:1px solid var(--gray-200);margin-bottom:6px;">';
+      html += '<span style="font-size:13px;font-weight:600;color:var(--gray-800);">' + s.label + '</span>';
+      html += '<span style="font-size:13px;color:var(--gray-600);">' + (s.stock || 0) + ' units</span>';
+      html += '<div class="input-prefix" style="position:relative;">';
+      html += '<input type="number" id="restock_' + s.key + '" placeholder="0" min="0" step="1"';
+      html += ' style="width:100%;padding:7px 7px 7px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:13px;font-family:inherit;" />';
+      html += '</div>';
+      html += '</div>';
+    }
+  } else {
+    // Single price item — one restock row
+    html += '<div style="padding:10px;background:var(--gray-50);border-radius:var(--radius-sm);border:1px solid var(--gray-200);">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
+    html += '<span style="font-size:13px;font-weight:600;">Current Stock</span>';
+    html += '<span style="font-size:16px;font-weight:700;color:var(--jade-dark);">' + (item.stock || 0) + ' units</span>';
+    html += '</div>';
+    html += '<label style="font-size:12px;font-weight:600;color:var(--gray-600);display:block;margin-bottom:5px;">Add Quantity</label>';
+    html += '<input type="number" id="restock_single" placeholder="0" min="0" step="1"';
+    html += ' style="width:100%;padding:9px 11px;border:2px solid var(--gray-200);border-radius:var(--radius);font-size:14px;font-family:inherit;" />';
+    html += '</div>';
+  }
+
+  fields.innerHTML = html;
+  openModal('restockModal');
+}
+
+function applyRestock() {
+  var productId = getVal('restockProductId');
+  if (!productId) return;
+
+  var item = null;
+  for (var i = 0; i < menuItems.length; i++) {
+    if (menuItems[i].id === productId) { item = menuItems[i]; break; }
+  }
+  if (!item) return;
+
+  var restocks = [];
+  var anyQty   = false;
+
+  if (item.sizes && item.sizes.length > 0) {
+    for (var j = 0; j < item.sizes.length; j++) {
+      var s   = item.sizes[j];
+      var qty = parseInt(getVal('restock_' + s.key)) || 0;
+      if (qty > 0) {
+        item.sizes[j].stock = (item.sizes[j].stock || 0) + qty;
+        restocks.push({ key: s.key, qty: qty });
+        anyQty = true;
+      }
+    }
+  } else {
+    var singleQty = parseInt(getVal('restock_single')) || 0;
+    if (singleQty > 0) {
+      item.stock = (item.stock || 0) + singleQty;
+      restocks.push({ key: 'single', qty: singleQty });
+      anyQty = true;
+    }
+  }
+
+  if (!anyQty) {
+    showToast('Enter at least one quantity to add', 'warning');
+    return;
+  }
+
+  // Update local state and push to sheet
+  saveToStorage();
+  sheetPost('restockProduct', { id: productId, restocks: restocks });
+
+  closeModal('restockModal');
+  renderInventoryTable('');
+  renderInventoryStats();
+  renderStockByCategory();
+  renderMenu();
+  showToast('Restock applied for ' + item.name, 'success');
 }

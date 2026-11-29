@@ -953,6 +953,28 @@
   </div>
 </div>
 
+<!-- Restock Modal -->
+<div class="modal" id="restockModal">
+  <div class="modal-content small">
+    <div class="modal-header gradient-jade">
+      <h2><i class="fas fa-boxes"></i> Restock Product</h2>
+      <button class="btn-close" onclick="closeModal('restockModal')"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="modal-body">
+      <div id="restockProductName" style="font-size:15px;font-weight:700;color:var(--gray-800);margin-bottom:4px;"></div>
+      <div id="restockProductBrand" style="font-size:12px;color:var(--gray-400);margin-bottom:16px;"></div>
+      <input type="hidden" id="restockProductId" />
+      <div id="restockFields"></div>
+      <div class="form-actions" style="margin-top:16px;">
+        <button type="button" class="btn-secondary" onclick="closeModal('restockModal')">Cancel</button>
+        <button type="button" class="btn-primary gradient-jade" onclick="applyRestock()">
+          <i class="fas fa-plus-circle"></i> Apply Restock
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast-container" id="toastContainer"></div>
 <script src="script.js"></script>
 <script src="script2.js"></script>
