@@ -107,6 +107,7 @@ function editFromInv(id) {
 }
 
 function deleteFromInv(id) {
+  if (!confirm('Delete this product?')) return;
   menuItems = menuItems.filter(function (m) { return m.id !== id; });
   saveToStorage();
   sheetPost('deleteProduct', { id: id });
@@ -115,7 +116,9 @@ function deleteFromInv(id) {
   renderStockByCategory();
   renderMenu();
   updateUI();
+  renderCategories();
   showToast('Product deleted', 'success');
+  setTimeout(startupSync, 2000);
 }
 
 function renderStockByCategory() {
@@ -253,12 +256,14 @@ function renderExpenseTable() {
 }
 
 function deleteExpense(id) {
+  if (!confirm('Delete this expense?')) return;
   expenses = expenses.filter(function (ex) { return ex.id !== id; });
   saveToStorage();
   sheetPost('deleteExpense', { id: id });
   renderExpenseTable();
   renderExpenseBreakdown();
   showToast('Expense deleted', 'success');
+  setTimeout(startupSync, 2000);
 }
 
 function renderExpenseBreakdown() {
@@ -521,12 +526,14 @@ function saveOrder(e) {
 }
 
 function deleteOrder(id) {
+  if (!confirm('Delete this order?')) return;
   orders = orders.filter(function (o) { return o.id !== id; });
   saveToStorage();
   sheetPost('deleteOrder', { id: id });
   renderOrdersKPIs();
   renderOrdersTable(orders);
   showToast('Order deleted', 'success');
+  setTimeout(startupSync, 2000);
 }
 
 function quickUpdateStatus(id, status) {

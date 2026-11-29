@@ -99,34 +99,28 @@ function startupSync() {
   fetch(CFG.scriptUrl + '?action=getAll')
     .then(function (res) { return res.json(); })
     .then(function (data) {
-      if (data.categories && data.categories.length) {
-        categories = data.categories.map(parseCatRow);
+      // Always overwrite — even empty arrays mean "nothing in the sheet"
+      // This ensures deletions made in the sheet are reflected in the app
+      categories = (data.categories && data.categories.length) ? data.categories.map(parseCatRow) : [];
+      menuItems  = (data.products   && data.products.length)   ? data.products.map(parseProductRow) : [];
+      sales      = (data.sales      && data.sales.length)      ? data.sales.map(parseSaleRow)       : [];
+      orders     = (data.orders     && data.orders.length)      ? data.orders.map(parseOrderRow)     : [];
+      expenses   = (data.expenses   && data.expenses.length)    ? data.expenses.map(parseExpRow)     : [];
+
+      // If categories came back empty, seed defaults so app is usable
+      if (categories.length === 0) {
+        categories = DEFAULT_CATEGORIES.slice();
       }
-      if (data.products && data.products.length) {
-        menuItems = data.products.map(parseProductRow);
-      }
-      if (data.sales && data.sales.length) {
-        sales = data.sales.map(parseSaleRow);
-      }
-      if (data.orders && data.orders.length) {
-        orders = data.orders.map(parseOrderRow);
-      }
-      if (data.expenses && data.expenses.length) {
-        expenses = data.expenses.map(parseExpRow);
-      }
+
       saveToStorage();
       setStatus('Synced');
-      if (activeMainTab === 'pos') {
-        renderCategories();
-        renderMenu();
-        updateUI();
-      } else if (activeMainTab === 'inventory') {
-        refreshInventoryTab();
-      } else if (activeMainTab === 'orders') {
-        refreshOrdersTab();
-      } else if (activeMainTab === 'analytics') {
-        refreshAnalytics();
-      }
+      renderCategories();
+      renderMenu();
+      updateUI();
+      // Always refresh whichever tab is currently open
+      if (activeMainTab === 'inventory') refreshInventoryTab();
+      else if (activeMainTab === 'orders')    refreshOrdersTab();
+      else if (activeMainTab === 'analytics') refreshAnalytics();
     })
     .catch(function (err) {
       console.warn('Startup sync failed:', err);
@@ -524,12 +518,13 @@ function loadFromStorage() {
 function sheetPost(action, data) {
   if (!CFG.scriptUrl) return;
   var payload = { action: action, data: data };
+  // Use cors mode so we can read the response; Apps Script must allow CORS
+  // Falls back silently — local state is already updated before this call
   fetch(CFG.scriptUrl, {
     method: 'POST',
-    mode:   'no-cors',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'text/plain' },  // text/plain avoids preflight
     body: JSON.stringify(payload)
-  }).catch(function (e) { console.warn('sheetPost error:', e); });
+  }).catch(function (e) { console.warn('sheetPost error:', action, e); });
 }
 
 function syncProductsFromSheets() {
@@ -652,12 +647,18 @@ function renderCategoryGrid() {
 }
 
 function deleteCategory(id) {
+  if (!confirm('Delete this category? All products in it will also be removed.')) return;
   categories = categories.filter(function (c) { return c.id !== id; });
+  menuItems  = menuItems.filter(function (m) { return m.category !== id; });
   saveToStorage();
   sheetPost('deleteCategory', { id: id });
   renderCategoryGrid();
   renderCategories();
+  renderMenu();
+  updateUI();
   showToast('Category deleted', 'success');
+  // Re-sync after a delay to confirm sheet deletion propagated
+  setTimeout(startupSync, 2000);
 }
 
 function renderCategories() {
@@ -916,13 +917,16 @@ function saveItem(e) {
 
 function deleteItem(itemId, event) {
   if (event) event.stopPropagation();
+  if (!confirm('Delete this product?')) return;
   menuItems = menuItems.filter(function (m) { return m.id !== itemId; });
   saveToStorage();
   sheetPost('deleteProduct', { id: itemId });
   renderMenu();
   updateUI();
+  renderCategories();
   if (activeMainTab === 'inventory') refreshInventoryTab();
   showToast('Product deleted', 'success');
+  setTimeout(startupSync, 2000);
 }
 
 // ─────────────────────────────────────────────
