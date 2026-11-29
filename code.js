@@ -219,18 +219,18 @@ function upsertProduct(data) {
   // ml sizes
   SIZE_KEYS_ML.forEach(function(key) {
     var s = sizes.find(function(x) { return x.key === key; });
-    rowData['Price_' + key] = s ? (s.price || '') : '';
-    rowData['Cost_'  + key] = s ? (s.cost  || '') : '';
-    rowData['Stock_' + key] = s ? (s.stock || 0)  : '';
+    rowData['Price_' + key] = s ? (s.price !== undefined ? s.price : '') : '';
+    rowData['Cost_'  + key] = s ? (s.cost  !== undefined ? s.cost  : '') : '';
+    rowData['Stock_' + key] = s ? (s.stock !== undefined ? Math.max(0, parseInt(s.stock) || 0) : 0) : '';
   });
 
   // custom sizes
   SIZE_KEYS_CUSTOM.forEach(function(key) {
     var s = sizes.find(function(x) { return x.key === key; });
-    rowData['Price_' + key] = s ? (s.price || '') : '';
-    rowData['Cost_'  + key] = s ? (s.cost  || '') : '';
-    rowData['Stock_' + key] = s ? (s.stock || 0)  : '';
-    rowData['Label_' + key] = s ? (s.label || key): '';
+    rowData['Price_' + key] = s ? (s.price !== undefined ? s.price : '') : '';
+    rowData['Cost_'  + key] = s ? (s.cost  !== undefined ? s.cost  : '') : '';
+    rowData['Stock_' + key] = s ? (s.stock !== undefined ? Math.max(0, parseInt(s.stock) || 0) : 0) : '';
+    rowData['Label_' + key] = s ? (s.label || key) : '';
   });
 
   if (rowIdx === -1) {
@@ -243,8 +243,9 @@ function upsertProduct(data) {
 }
 
 /**
- * restockProduct — adds qty to specific size(s) or single stock.
- * data.restocks = [{ key: '30ml', qty: 10 }, { key: 'single', qty: 5 }, ...]
+ * restockProduct — ONLY adds qty to specific size(s) or single stock.
+ * data.restocks = [{ key: '30ml', qty: 10 }, { key: 'single', qty: 5 }]
+ * qty must always be positive — this function only adds.
  */
 function restockProduct(productId, restocks) {
   if (!restocks || !restocks.length) return { success: false, error: 'No restock data' };
@@ -257,8 +258,8 @@ function restockProduct(productId, restocks) {
   var updated = [];
 
   restocks.forEach(function(r) {
-    var sizeKey = r.key;   // e.g. '30ml', '50ml', 'S1', 'single'
-    var addQty  = parseInt(r.qty) || 0;
+    var sizeKey = r.key;
+    var addQty  = Math.max(0, parseInt(r.qty) || 0);  // never negative
     if (addQty <= 0) return;
 
     var colName = sizeKey === 'single' ? 'Stock_Single' : ('Stock_' + sizeKey);
@@ -266,7 +267,7 @@ function restockProduct(productId, restocks) {
     if (colIdx === -1) return;
 
     var cell    = sheet.getRange(rowIdx, colIdx + 1);
-    var current = parseInt(cell.getValue()) || 0;
+    var current = Math.max(0, parseInt(cell.getValue()) || 0);
     var newVal  = current + addQty;
     cell.setValue(newVal);
     updated.push({ key: sizeKey, oldQty: current, newQty: newVal });

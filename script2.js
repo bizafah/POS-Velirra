@@ -43,10 +43,11 @@ function renderInventoryTable(filter) {
   if (!tbody) return;
   var search = str(filter || getVal('invSearch')).toLowerCase();
   var html = '';
+
   for (var i = 0; i < menuItems.length; i++) {
     var item = menuItems[i];
     if (search && item.name.toLowerCase().indexOf(search) === -1 &&
-        item.brand.toLowerCase().indexOf(search) === -1) continue;
+        (item.brand || '').toLowerCase().indexOf(search) === -1) continue;
 
     var catObj = null;
     for (var c = 0; c < categories.length; c++) {
@@ -55,41 +56,85 @@ function renderInventoryTable(filter) {
     var catName  = catObj ? catObj.name  : item.category;
     var catColor = catObj ? catObj.color : 'jade';
     var catIcon  = catObj ? catObj.icon  : 'fa-spray-can';
+    var catHtml  = '<span class="cat-pill cat-' + catColor + '"><i class="fas ' + catIcon + '"></i> ' + catName + '</span>';
 
-    var stk = 0;
-    if (item.sizes && item.sizes.length) {
-      for (var s = 0; s < item.sizes.length; s++) stk += num(item.sizes[s].stock);
+    // Actions are only on the first row of each product (rowspan)
+    var actionHtml =
+      '<button class="btn-icon-sm" onclick="editFromInv(\'' + item.id + '\')" title="Edit"><i class="fas fa-edit"></i></button> ' +
+      '<button class="btn-icon-sm danger" onclick="deleteFromInv(\'' + item.id + '\')" title="Delete"><i class="fas fa-trash"></i></button>';
+
+    if (item.sizes && item.sizes.length > 0) {
+      // One row per size
+      var rowCount = item.sizes.length;
+      for (var s = 0; s < rowCount; s++) {
+        var sz     = item.sizes[s];
+        var stk    = num(sz.stock);
+        var price  = num(sz.price);
+        var cost   = num(sz.cost);
+        var margin = price > 0 ? ((price - cost) / price * 100).toFixed(1) : '0.0';
+        var statusHtml = stk === 0 ? '<span class="status-pill out">Out of Stock</span>'
+                       : stk <= 5 ? '<span class="status-pill low">Low Stock</span>'
+                       :             '<span class="status-pill in">In Stock</span>';
+
+        html += '<tr>';
+
+        if (s === 0) {
+          // Product name + brand spans all size rows
+          html += '<td rowspan="' + rowCount + '" style="vertical-align:middle;">';
+          html += '<div style="font-weight:600;">' + item.name + '</div>';
+          if (item.brand) html += '<div style="font-size:11px;color:var(--gray-400);">' + item.brand + '</div>';
+          html += '</td>';
+          // Category spans all rows
+          html += '<td rowspan="' + rowCount + '" style="vertical-align:middle;">' + catHtml + '</td>';
+        }
+
+        html += '<td><span style="display:inline-block;padding:2px 8px;background:var(--jade-soft);color:var(--jade-dark);border-radius:4px;font-size:12px;font-weight:600;">' + sz.label + '</span></td>';
+        html += '<td>' + CFG.currency + ' ' + fmt(price) + '</td>';
+        html += '<td>' + CFG.currency + ' ' + fmt(cost)  + '</td>';
+        html += '<td>' + margin + '%</td>';
+        html += '<td><strong>' + stk + '</strong></td>';
+        html += '<td>' + statusHtml + '</td>';
+
+        if (s === 0) {
+          // Restock + edit + delete span all rows
+          html += '<td rowspan="' + rowCount + '" style="vertical-align:middle;">';
+          html += '<button class="btn-icon-sm" onclick="openRestockModal(\'' + item.id + '\')" title="Restock"><i class="fas fa-plus-circle"></i></button> ';
+          html += actionHtml;
+          html += '</td>';
+        }
+
+        html += '</tr>';
+      }
     } else {
-      stk = num(item.stock);
+      // Single-price product — one row
+      var stk    = num(item.stock);
+      var price  = num(item.price);
+      var cost   = num(item.cost);
+      var margin = price > 0 ? ((price - cost) / price * 100).toFixed(1) : '0.0';
+      var statusHtml = stk === 0 ? '<span class="status-pill out">Out of Stock</span>'
+                     : stk <= 5 ? '<span class="status-pill low">Low Stock</span>'
+                     :             '<span class="status-pill in">In Stock</span>';
+
+      html += '<tr>';
+      html += '<td><div style="font-weight:600;">' + item.name + '</div>';
+      if (item.brand) html += '<div style="font-size:11px;color:var(--gray-400);">' + item.brand + '</div>';
+      html += '</td>';
+      html += '<td>' + catHtml + '</td>';
+      html += '<td><span style="font-size:12px;color:var(--gray-400);">Single</span></td>';
+      html += '<td>' + CFG.currency + ' ' + fmt(price) + '</td>';
+      html += '<td>' + CFG.currency + ' ' + fmt(cost)  + '</td>';
+      html += '<td>' + margin + '%</td>';
+      html += '<td><strong>' + stk + '</strong></td>';
+      html += '<td>' + statusHtml + '</td>';
+      html += '<td>';
+      html += '<button class="btn-icon-sm" onclick="openRestockModal(\'' + item.id + '\')" title="Restock"><i class="fas fa-plus-circle"></i></button> ';
+      html += actionHtml;
+      html += '</td>';
+      html += '</tr>';
     }
-
-    var statusHtml = '';
-    if (stk === 0)     statusHtml = '<span class="status-pill out">Out of Stock</span>';
-    else if (stk <= 5) statusHtml = '<span class="status-pill low">Low Stock</span>';
-    else               statusHtml = '<span class="status-pill in">In Stock</span>';
-
-    var price  = num(item.price);
-    var cost   = num(item.cost);
-    var margin = price > 0 ? ((price - cost) / price * 100).toFixed(1) : '0.0';
-
-    html += '<tr>';
-    html += '<td><div style="font-weight:600;">' + item.name + '</div>';
-    if (item.brand) html += '<div style="font-size:11px;color:var(--gray-400);">' + item.brand + '</div>';
-    html += '</td>';
-    html += '<td><span class="cat-pill cat-' + catColor + '"><i class="fas ' + catIcon + '"></i> ' + catName + '</span></td>';
-    html += '<td>' + CFG.currency + ' ' + fmt(price) + '</td>';
-    html += '<td>' + CFG.currency + ' ' + fmt(cost)  + '</td>';
-    html += '<td>' + margin + '%</td>';
-    html += '<td>' + stk + '</td>';
-    html += '<td>' + statusHtml + '</td>';
-    html += '<td>';
-    html += '<button class="btn-icon-sm" onclick="openRestockModal(\'' + item.id + '\')" title="Restock"><i class="fas fa-plus-circle"></i></button> ';
-    html += '<button class="btn-icon-sm" onclick="editFromInv(\'' + item.id + '\')" title="Edit"><i class="fas fa-edit"></i></button> ';
-    html += '<button class="btn-icon-sm danger" onclick="deleteFromInv(\'' + item.id + '\')" title="Delete"><i class="fas fa-trash"></i></button>';
-    html += '</td>';
-    html += '</tr>';
   }
-  if (!html) html = '<tr><td colspan="8" style="text-align:center;color:var(--gray-400);padding:24px;">No products found.</td></tr>';
+
+  if (!html) html = '<tr><td colspan="9" style="text-align:center;color:var(--gray-400);padding:24px;">No products found.</td></tr>';
   tbody.innerHTML = html;
 }
 
@@ -160,37 +205,92 @@ function renderStockByCategory() {
 function populateAdjProductSelect() {
   var sel = el('adjProduct');
   if (!sel) return;
-  sel.innerHTML = '<option value="">Select product…</option>';
+  sel.innerHTML = '<option value="">Select product / size…</option>';
   for (var i = 0; i < menuItems.length; i++) {
     var item = menuItems[i];
-    var opt = document.createElement('option');
-    opt.value = item.id;
-    opt.textContent = item.name + (item.brand ? ' — ' + item.brand : '');
-    sel.appendChild(opt);
+    if (item.sizes && item.sizes.length > 0) {
+      // One option per size: value = "productId::sizeKey"
+      for (var s = 0; s < item.sizes.length; s++) {
+        var sz  = item.sizes[s];
+        var opt = document.createElement('option');
+        opt.value       = item.id + '::' + sz.key;
+        opt.textContent = item.name + (item.brand ? ' — ' + item.brand : '') + ' [' + sz.label + '] (stock: ' + (sz.stock || 0) + ')';
+        sel.appendChild(opt);
+      }
+    } else {
+      var opt2 = document.createElement('option');
+      opt2.value       = item.id + '::single';
+      opt2.textContent = item.name + (item.brand ? ' — ' + item.brand : '') + ' (stock: ' + (item.stock || 0) + ')';
+      sel.appendChild(opt2);
+    }
   }
 }
 
 function applyStockAdjustment() {
-  var prodId = getVal('adjProduct');
+  var selVal = getVal('adjProduct');
   var amount = num(getVal('adjAmount'));
   var mode   = getVal('adjMode');
-  if (!prodId) { showToast('Select a product', 'warning'); return; }
+  if (!selVal) { showToast('Select a product', 'warning'); return; }
   if (!amount && mode !== 'set') { showToast('Enter an amount', 'warning'); return; }
 
+  var parts   = selVal.split('::');
+  var prodId  = parts[0];
+  var sizeKey = parts[1] || 'single';
+
+  var found = false;
   for (var i = 0; i < menuItems.length; i++) {
-    if (menuItems[i].id === prodId) {
-      if (mode === 'add') menuItems[i].stock = num(menuItems[i].stock) + amount;
-      else if (mode === 'set') menuItems[i].stock = amount;
-      else if (mode === 'sub') menuItems[i].stock = Math.max(0, num(menuItems[i].stock) - amount);
-      sheetPost('updateStock', { id: prodId, stock: menuItems[i].stock });
-      break;
+    if (menuItems[i].id !== prodId) continue;
+    var item = menuItems[i];
+
+    if (sizeKey !== 'single' && item.sizes && item.sizes.length) {
+      // Update the specific size
+      for (var s = 0; s < item.sizes.length; s++) {
+        if (item.sizes[s].key === sizeKey) {
+          var cur = num(item.sizes[s].stock);
+          if (mode === 'add')      item.sizes[s].stock = cur + amount;
+          else if (mode === 'set') item.sizes[s].stock = amount;
+          else if (mode === 'sub') item.sizes[s].stock = Math.max(0, cur - amount);
+          found = true;
+          break;
+        }
+      }
+    } else {
+      var cur2 = num(item.stock);
+      if (mode === 'add')      item.stock = cur2 + amount;
+      else if (mode === 'set') item.stock = amount;
+      else if (mode === 'sub') item.stock = Math.max(0, cur2 - amount);
+      found = true;
     }
+
+    // Push to sheet — use setStock for set/sub, restockProduct for add
+    if (found) {
+      if (mode === 'add') {
+        sheetPost('restockProduct', { id: prodId, restocks: [{ key: sizeKey, qty: amount }] });
+      } else {
+        // For set/sub, resend the whole product with updated sizes/stock
+        var sizeTypeVal = (item.sizes && item.sizes.length > 0)
+          ? (item.sizes[0].key === '30ml' || item.sizes[0].key === '50ml' || item.sizes[0].key === '100ml' ? 'ml' : 'custom')
+          : 'none';
+        sheetPost('updateProduct', {
+          id: item.id, name: item.name, brand: item.brand, category: item.category,
+          price: item.price, cost: item.cost, stock: item.stock,
+          description: item.description, sizes: JSON.stringify(item.sizes || []),
+          sizeType: sizeTypeVal, image: item.image || ''
+        });
+      }
+    }
+    break;
   }
+
+  if (!found) { showToast('Product not found', 'error'); return; }
+
   saveToStorage();
   renderInventoryTable('');
   renderInventoryStats();
   renderStockByCategory();
+  populateAdjProductSelect();
   setVal('adjAmount', '');
+  setVal('adjProduct', '');
   showToast('Stock adjusted', 'success');
 }
 
@@ -1116,17 +1216,17 @@ function applyRestock() {
   if (item.sizes && item.sizes.length > 0) {
     for (var j = 0; j < item.sizes.length; j++) {
       var s   = item.sizes[j];
-      var qty = parseInt(getVal('restock_' + s.key)) || 0;
+      var qty = num(getVal('restock_' + s.key));
       if (qty > 0) {
-        item.sizes[j].stock = (item.sizes[j].stock || 0) + qty;
+        item.sizes[j].stock = num(item.sizes[j].stock) + qty;  // num() ensures we add not concatenate
         restocks.push({ key: s.key, qty: qty });
         anyQty = true;
       }
     }
   } else {
-    var singleQty = parseInt(getVal('restock_single')) || 0;
+    var singleQty = num(getVal('restock_single'));
     if (singleQty > 0) {
-      item.stock = (item.stock || 0) + singleQty;
+      item.stock = num(item.stock) + singleQty;
       restocks.push({ key: 'single', qty: singleQty });
       anyQty = true;
     }
@@ -1145,6 +1245,9 @@ function applyRestock() {
   renderInventoryTable('');
   renderInventoryStats();
   renderStockByCategory();
+  populateAdjProductSelect();
   renderMenu();
   showToast('Restock applied for ' + item.name, 'success');
+  // Do NOT call startupSync here — it would overwrite the updated stock
+  // before the sheet has processed the write request.
 }

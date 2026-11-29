@@ -96,28 +96,30 @@ function startupSync() {
     return;
   }
   setStatus('Syncing…');
+
+  // Check if there was a recent local write (restock, add product, etc.)
+  // If so, delay the product sync to avoid overwriting uncommitted data
+  var lastWrite = parseInt(localStorage.getItem('velirra_last_write') || '0');
+  var secondsSinceWrite = (Date.now() - lastWrite) / 1000;
+  var skipProductSync = secondsSinceWrite < 15;
+
   fetch(CFG.scriptUrl + '?action=getAll')
     .then(function (res) { return res.json(); })
     .then(function (data) {
-      // Always overwrite — even empty arrays mean "nothing in the sheet"
-      // This ensures deletions made in the sheet are reflected in the app
-      categories = (data.categories && data.categories.length) ? data.categories.map(parseCatRow) : [];
-      menuItems  = (data.products   && data.products.length)   ? data.products.map(parseProductRow) : [];
-      sales      = (data.sales      && data.sales.length)      ? data.sales.map(parseSaleRow)       : [];
-      orders     = (data.orders     && data.orders.length)      ? data.orders.map(parseOrderRow)     : [];
-      expenses   = (data.expenses   && data.expenses.length)    ? data.expenses.map(parseExpRow)     : [];
+      if (data.categories && data.categories.length) categories = data.categories.map(parseCatRow);
+      // Only overwrite products if no recent local write (prevents restock going to zero)
+      if (!skipProductSync && data.products && data.products.length) menuItems = data.products.map(parseProductRow);
+      if (data.sales      && data.sales.length)      sales      = data.sales.map(parseSaleRow);
+      if (data.orders     && data.orders.length)     orders     = data.orders.map(parseOrderRow);
+      if (data.expenses   && data.expenses.length)   expenses   = data.expenses.map(parseExpRow);
 
-      // If categories came back empty, seed defaults so app is usable
-      if (categories.length === 0) {
-        categories = DEFAULT_CATEGORIES.slice();
-      }
+      if (categories.length === 0) categories = DEFAULT_CATEGORIES.slice();
 
       saveToStorage();
-      setStatus('Synced');
+      setStatus(skipProductSync ? 'Synced (stock preserved)' : 'Synced');
       renderCategories();
       renderMenu();
       updateUI();
-      // Always refresh whichever tab is currently open
       if (activeMainTab === 'inventory') refreshInventoryTab();
       else if (activeMainTab === 'orders')    refreshOrdersTab();
       else if (activeMainTab === 'analytics') refreshAnalytics();
@@ -504,6 +506,8 @@ function saveToStorage() {
   localStorage.setItem('velirra_expenses',   JSON.stringify(expenses));
   localStorage.setItem('velirra_orders',     JSON.stringify(orders));
   localStorage.setItem('velirra_sales',      JSON.stringify(sales));
+  // Timestamp so startupSync knows recent local writes exist
+  localStorage.setItem('velirra_last_write', Date.now().toString());
 }
 
 function loadFromStorage() {
