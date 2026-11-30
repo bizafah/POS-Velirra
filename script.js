@@ -87,23 +87,33 @@ document.addEventListener('DOMContentLoaded', function () {
   setDefaultAnalyticsDates();
   bindEvents();
   startupSync();
+
+  // Auto sync when returning to the tab or unlocking phone
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      startupSync();
+    }
+  });
 });
 
 // ─────────────────────────────────────────────
 // 4. STARTUP SYNC
 // ─────────────────────────────────────────────
-function startupSync() {
+function startupSync(showFeedback) {
   if (!CFG.scriptUrl) {
     setStatus('Offline — no script URL configured');
+    if (showFeedback) showToast('No script URL configured', 'warning');
     return;
   }
   setStatus('Syncing…');
+  var syncIcon = el('syncIcon');
+  if (syncIcon) syncIcon.classList.add('fa-spin');
 
   fetch(CFG.scriptUrl + '?action=getAll')
     .then(function (res) { return res.json(); })
     .then(function (data) {
+      if (syncIcon) syncIcon.classList.remove('fa-spin');
       // Always overwrite from sheet — sheet is the source of truth.
-      // If sheet is empty it means the user cleared it, so local data is cleared too.
       if (data.categories !== undefined) {
         categories = data.categories.length ? data.categories.map(parseCatRow) : [];
         if (categories.length === 0) categories = DEFAULT_CATEGORIES.slice();
@@ -121,11 +131,13 @@ function startupSync() {
       if (activeMainTab === 'inventory') refreshInventoryTab();
       else if (activeMainTab === 'orders')    refreshOrdersTab();
       else if (activeMainTab === 'analytics') refreshAnalytics();
+      if (showFeedback) showToast('Synced with Google Sheet', 'success');
     })
     .catch(function (err) {
+      if (syncIcon) syncIcon.classList.remove('fa-spin');
       console.warn('Startup sync failed — using local cache:', err);
       setStatus('Offline — using local cache');
-      // On failure keep existing local data as-is
+      if (showFeedback) showToast('Sync failed — check internet', 'error');
     });
 }
 
@@ -144,26 +156,75 @@ function parseProductRow(r) {
   try { sizes = r.Sizes ? JSON.parse(r.Sizes) : []; } catch (e) { sizes = []; }
   if (!Array.isArray(sizes)) sizes = [];
 
-  var sizeType = str(r.SizeType) || 'none';
+  // If sizes array wasn't provided or empty, check for ml or custom flat columns directly
+  if (sizes.length === 0) {
+    var mlKeys = ['30ml', '50ml', '100ml'];
+    for (var m = 0; m < mlKeys.length; m++) {
+      var k = mlKeys[m];
+      var p = num(r['Price_' + k]);
+      if (p > 0) {
+        sizes.push({
+          key:   k,
+          label: k,
+          price: p,
+          cost:  num(r['Cost_' + k]),
+          stock: num(r['Stock_' + k])
+        });
+      }
+    }
+    if (sizes.length === 0) {
+      var customKeys = ['S1', 'S2', 'S3'];
+      for (var c = 0; c < customKeys.length; c++) {
+        var ck = customKeys[c];
+        var cp = num(r['Price_' + ck]);
+        if (cp > 0) {
+          sizes.push({
+            key:   ck,
+            label: str(r['Label_' + ck]) || ck,
+            price: cp,
+            cost:  num(r['Cost_' + ck]),
+            stock: num(r['Stock_' + ck])
+          });
+        }
+      }
+    }
+  }
 
-  // For single items, stock/cost/price come from the flat Single columns
-  var singleStock = num(r.Stock_Single !== undefined ? r.Stock_Single : r.Stock);
-  var singlePrice = num(r.Price_Single !== undefined ? r.Price_Single : r.Price);
-  var singleCost  = num(r.Cost_Single  !== undefined ? r.Cost_Single  : r.Cost);
+  var sizeType = str(r.SizeType) || (sizes.length ? (sizes[0].key === '30ml' || sizes[0].key === '50ml' || sizes[0].key === '100ml' ? 'ml' : 'custom') : 'none');
+
+  // Robust price / cost / stock extraction across different header versions
+  var rawPrice = r.Price_Single !== undefined && r.Price_Single !== '' ? r.Price_Single : (r.Price !== undefined && r.Price !== '' ? r.Price : (r.price !== undefined ? r.price : 0));
+  var rawCost  = r.Cost_Single  !== undefined && r.Cost_Single  !== '' ? r.Cost_Single  : (r.Cost  !== undefined && r.Cost  !== '' ? r.Cost  : (r.cost  !== undefined ? r.cost  : 0));
+  var rawStock = r.Stock_Single !== undefined && r.Stock_Single !== '' ? r.Stock_Single : (r.Stock !== undefined && r.Stock !== '' ? r.Stock : (r.stock !== undefined ? r.stock : 0));
+
+  var singlePrice = num(rawPrice);
+  var singleCost  = num(rawCost);
+  var singleStock = num(rawStock);
+
+  var firstSizePrice = sizes.length ? num(sizes[0].price) : singlePrice;
+  var firstSizeCost  = sizes.length ? num(sizes[0].cost)  : singleCost;
+
+  // Calculate total stock if item has sizes
+  var totalSizeStock = 0;
+  if (sizes.length > 0) {
+    for (var si = 0; si < sizes.length; si++) {
+      totalSizeStock += num(sizes[si].stock);
+    }
+  }
 
   return {
-    id:          str(r.ID),
-    name:        str(r.Name),
-    brand:       str(r.Brand),
-    category:    str(r.Category),
-    price:       sizeType === 'none' ? singlePrice : (sizes.length ? sizes[0].price : singlePrice),
-    cost:        sizeType === 'none' ? singleCost  : (sizes.length ? sizes[0].cost  : singleCost),
-    stock:       sizeType === 'none' ? singleStock : 0,
-    lowAlert:    num(r.LowAlert) || 5,
-    description: str(r.Description),
+    id:          str(r.ID || r.id),
+    name:        str(r.Name || r.name),
+    brand:       str(r.Brand || r.brand),
+    category:    str(r.Category || r.category),
+    price:       sizes.length ? firstSizePrice : singlePrice,
+    cost:        sizes.length ? firstSizeCost  : singleCost,
+    stock:       sizes.length ? totalSizeStock : singleStock,
+    lowAlert:    num(r.LowAlert || r.lowAlert) || 5,
+    description: str(r.Description || r.description),
     sizes:       sizes,
     sizeType:    sizeType,
-    image:       str(r.Image)
+    image:       str(r.Image || r.image || '')
   };
 }
 
@@ -532,14 +593,19 @@ function loadFromStorage() {
 // 8. SHEETS WRITE
 // ─────────────────────────────────────────────
 function sheetPost(action, data) {
-  if (!CFG.scriptUrl) return;
+  if (!CFG.scriptUrl) return Promise.reject(new Error('No script URL configured'));
   // Serialize any array/object fields that need to stay as JSON
   var payload = { action: action, data: data };
-  fetch(CFG.scriptUrl, {
+  return fetch(CFG.scriptUrl, {
     method:  'POST',
     headers: { 'Content-Type': 'text/plain' },
     body:    JSON.stringify(payload)
-  }).catch(function (e) { console.warn('sheetPost error:', action, e); });
+  })
+  .then(function (res) { return res.json(); })
+  .catch(function (e) {
+    console.warn('sheetPost error:', action, e);
+    throw e;
+  });
 }
 
 function syncProductsFromSheets() {
