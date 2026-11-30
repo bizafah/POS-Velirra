@@ -955,97 +955,96 @@ function saveItem(e) {
   var baseCost  = num(getVal('itemCost'));
   if (typeVal === 'none' && basePrice <= 0) { showToast('Enter a sell price', 'error'); return; }
 
-  var submitBtn = el('itemForm') ? el('itemForm').querySelector('button[type="submit"]') : null;
-  var originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
-  if (submitBtn) {
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
-  }
-
   var imgEl = el('imagePreview');
   var existingImgUrl = (imgEl && imgEl.style.display !== 'none') ? imgEl.src : '';
 
-  var imagePromise;
-  if (pendingImageFile) {
-    showToast('Uploading image to ImgBB...', 'info', 2000);
-    imagePromise = uploadToImgBB(pendingImageFile);
-  } else {
-    imagePromise = Promise.resolve(existingImgUrl);
+  var editId = getVal('itemEditId');
+  var isEdit = !!editId;
+
+  var sizesArr = [];
+  if (sizeData) {
+    for (var i = 0; i < sizeData.selectedSizes.length; i++) {
+      var s = sizeData.selectedSizes[i];
+      sizesArr.push({
+        key:   s.key,
+        label: s.label,
+        price: sizeData.prices[s.key],
+        cost:  sizeData.costs[s.key],
+        stock: sizeData.stocks[s.key]
+      });
+    }
   }
 
-  imagePromise
-    .then(function (finalImageUrl) {
-      pendingImageFile = null;
+  var item = {
+    id:          isEdit ? editId : 'prod-' + Date.now(),
+    name:        name,
+    brand:       getVal('itemBrand').trim(),
+    category:    catVal,
+    price:       typeVal === 'none' ? basePrice : (sizesArr.length ? sizesArr[0].price : 0),
+    cost:        typeVal === 'none' ? baseCost  : (sizesArr.length ? sizesArr[0].cost  : 0),
+    stock:       typeVal === 'none' ? num(getVal('itemStock')) : 0,
+    lowAlert:    5,
+    description: getVal('itemDescription').trim(),
+    sizes:       sizesArr,
+    image:       existingImgUrl || ''
+  };
 
-      var editId = getVal('itemEditId');
-      var isEdit = !!editId;
+  // ── Save immediately — do NOT wait for image upload ──
+  if (isEdit) {
+    for (var k = 0; k < menuItems.length; k++) {
+      if (menuItems[k].id === editId) { menuItems[k] = item; break; }
+    }
+    showToast('Product updated', 'success');
+  } else {
+    menuItems.push(item);
+    showToast('Product "' + name + '" added', 'success');
+  }
 
-      var sizesArr = [];
-      if (sizeData) {
-        for (var i = 0; i < sizeData.selectedSizes.length; i++) {
-          var s = sizeData.selectedSizes[i];
-          sizesArr.push({
-            key:   s.key,
-            label: s.label,
-            price: sizeData.prices[s.key],
-            cost:  sizeData.costs[s.key],
-            stock: sizeData.stocks[s.key]
-          });
+  // Push to sheet immediately (without final image URL yet)
+  var sheetPayload = {
+    id: item.id, name: item.name, brand: item.brand, category: item.category,
+    price: item.price, cost: item.cost, stock: item.stock, lowAlert: item.lowAlert,
+    description: item.description, sizes: JSON.stringify(sizesArr),
+    sizeType: typeVal, image: item.image
+  };
+  sheetPost(isEdit ? 'updateProduct' : 'addProduct', sheetPayload)
+    .catch(function(err) { console.warn('sheetPost error:', err); });
+
+  saveToStorage();
+  renderMenu();
+  updateUI();
+  renderCategories();
+  closeModal('itemModal');
+
+  // ── Upload image in background if a new file was selected ──
+  if (pendingImageFile) {
+    var fileToUpload = pendingImageFile;
+    var productId    = item.id;
+    pendingImageFile = null;
+
+    uploadToImgBB(fileToUpload)
+      .then(function(url) {
+        // Update in-memory item
+        for (var j = 0; j < menuItems.length; j++) {
+          if (menuItems[j].id === productId) {
+            menuItems[j].image = url;
+            break;
+          }
         }
-      }
-
-      var item = {
-        id:          isEdit ? editId : 'prod-' + Date.now(),
-        name:        name,
-        brand:       getVal('itemBrand').trim(),
-        category:    catVal,
-        price:       typeVal === 'none' ? basePrice : (sizesArr.length ? sizesArr[0].price : 0),
-        cost:        typeVal === 'none' ? baseCost  : (sizesArr.length ? sizesArr[0].cost  : 0),
-        stock:       typeVal === 'none' ? num(getVal('itemStock')) : 0,
-        lowAlert:    5,
-        description: getVal('itemDescription').trim(),
-        sizes:       sizesArr,
-        image:       finalImageUrl || ''
-      };
-
-      if (isEdit) {
-        for (var k = 0; k < menuItems.length; k++) {
-          if (menuItems[k].id === editId) { menuItems[k] = item; break; }
-        }
+        saveToStorage();
+        renderMenu();
+        // Patch image in sheet silently
         sheetPost('updateProduct', {
-          id: item.id, name: item.name, brand: item.brand, category: item.category,
-          price: item.price, cost: item.cost, stock: item.stock,
+          id: productId, name: item.name, brand: item.brand, category: item.category,
+          price: item.price, cost: item.cost, stock: item.stock, lowAlert: item.lowAlert,
           description: item.description, sizes: JSON.stringify(sizesArr),
-          sizeType: typeVal, image: item.image
-        });
-        showToast('Product updated', 'success');
-      } else {
-        menuItems.push(item);
-        sheetPost('addProduct', {
-          id: item.id, name: item.name, brand: item.brand, category: item.category,
-          price: item.price, cost: item.cost, stock: item.stock,
-          description: item.description, sizes: JSON.stringify(sizesArr),
-          sizeType: typeVal, image: item.image
-        });
-        showToast('Product "' + name + '" added', 'success');
-      }
-
-      saveToStorage();
-      renderMenu();
-      updateUI();
-      renderCategories();
-      closeModal('itemModal');
-    })
-    .catch(function (err) {
-      console.error('Image upload error:', err);
-      showToast('Image upload failed: ' + (err.message || 'Error'), 'error');
-    })
-    .finally(function () {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = originalBtnHtml;
-      }
-    });
+          sizeType: typeVal, image: url
+        }).catch(function(err) { console.warn('Image patch error:', err); });
+      })
+      .catch(function(err) {
+        console.warn('Background ImgBB upload failed:', err);
+      });
+  }
 }
 
 function deleteItem(itemId, event) {

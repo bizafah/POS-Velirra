@@ -453,23 +453,104 @@ function getSheet(name) {
     sheet = ss.insertSheet(name);
     var hdrs = SHEET_HEADERS[name] || ['ID'];
     sheet.appendRow(hdrs);
-    sheet.getRange(1, 1, 1, hdrs.length)
-      .setFontWeight('bold')
-      .setBackground('#00A86B')
-      .setFontColor('#ffffff');
-    sheet.setFrozenRows(1);
-    // For Products, make stock columns gold for quick visual reference
-    if (name === 'Products') {
-      var stockCols = ['Stock_Single','Stock_30ml','Stock_50ml','Stock_100ml','Stock_S1','Stock_S2','Stock_S3'];
-      stockCols.forEach(function(col) {
-        var idx = hdrs.indexOf(col);
-        if (idx !== -1) {
-          sheet.getRange(1, idx + 1).setBackground('#f59e0b').setFontColor('#ffffff');
-        }
-      });
-    }
+    formatSheetHeaders(sheet, name, hdrs);
+    return sheet;
   }
+
+  // Auto-migrate legacy headers if necessary (e.g. old Products format)
+  if (name === 'Products') {
+    ensureProductHeaders(sheet);
+  }
+
   return sheet;
+}
+
+function formatSheetHeaders(sheet, name, hdrs) {
+  sheet.getRange(1, 1, 1, hdrs.length)
+    .setFontWeight('bold')
+    .setBackground('#00A86B')
+    .setFontColor('#ffffff');
+  sheet.setFrozenRows(1);
+  if (name === 'Products') {
+    var stockCols = ['Stock_Single','Stock_30ml','Stock_50ml','Stock_100ml','Stock_S1','Stock_S2','Stock_S3'];
+    stockCols.forEach(function(col) {
+      var idx = hdrs.indexOf(col);
+      if (idx !== -1) {
+        sheet.getRange(1, idx + 1).setBackground('#f59e0b').setFontColor('#ffffff');
+      }
+    });
+  }
+}
+
+/**
+ * Checks if the Products sheet has the required flat columns (e.g. Price_Single).
+ * If it has legacy headers (ID, Name, Brand, Category, Size, Price, Cost, Stock, ...),
+ * it migrates the sheet in-place without losing existing data.
+ */
+function ensureProductHeaders(sheet) {
+  var lastCol = sheet.getLastColumn();
+  if (lastCol === 0) {
+    var hdrs = SHEET_HEADERS['Products'];
+    sheet.appendRow(hdrs);
+    formatSheetHeaders(sheet, 'Products', hdrs);
+    return;
+  }
+
+  var currentHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0]
+    .map(function(h) { return String(h).trim(); });
+
+  // If Price_Single is already present, headers are up to date
+  if (currentHeaders.indexOf('Price_Single') !== -1) {
+    return;
+  }
+
+  // Need to migrate to current SHEET_HEADERS['Products']
+  var targetHeaders = SHEET_HEADERS['Products'];
+  var lastRow = sheet.getLastRow();
+
+  var oldRows = [];
+  if (lastRow >= 2) {
+    var rawData = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+    oldRows = rawData.map(function(row) {
+      var obj = {};
+      currentHeaders.forEach(function(h, idx) {
+        obj[h] = row[idx];
+      });
+      return obj;
+    });
+  }
+
+  // Clear sheet and rewrite with new target headers
+  sheet.clear();
+  sheet.appendRow(targetHeaders);
+  formatSheetHeaders(sheet, 'Products', targetHeaders);
+
+  if (oldRows.length > 0) {
+    var newRows = oldRows.map(function(oldObj) {
+      var sizeType = String(oldObj['SizeType'] || 'none').trim();
+      var pSingle = oldObj['Price_Single'] !== undefined && oldObj['Price_Single'] !== '' ? oldObj['Price_Single'] : (oldObj['Price'] || '');
+      var cSingle = oldObj['Cost_Single'] !== undefined && oldObj['Cost_Single'] !== '' ? oldObj['Cost_Single'] : (oldObj['Cost'] || '');
+      var sSingle = oldObj['Stock_Single'] !== undefined && oldObj['Stock_Single'] !== '' ? oldObj['Stock_Single'] : (oldObj['Stock'] || '');
+
+      var rowData = {
+        'ID':          oldObj['ID'] || '',
+        'Name':        oldObj['Name'] || '',
+        'Brand':       oldObj['Brand'] || '',
+        'Category':    oldObj['Category'] || '',
+        'Description': oldObj['Description'] || '',
+        'Image':       oldObj['Image'] || '',
+        'SizeType':    sizeType,
+        'LowAlert':    oldObj['LowAlert'] || 5,
+        'Price_Single': pSingle,
+        'Cost_Single':  cSingle,
+        'Stock_Single': sSingle,
+      };
+
+      return buildRow(targetHeaders, rowData);
+    });
+
+    sheet.getRange(2, 1, newRows.length, targetHeaders.length).setValues(newRows);
+  }
 }
 
 function getHeaders(sheet) {
